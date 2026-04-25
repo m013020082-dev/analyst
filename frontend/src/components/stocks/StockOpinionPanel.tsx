@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye } from 'lucide-react';
+import { Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye, Star, Check } from 'lucide-react';
 import clsx from 'clsx';
 import { getStockOpinion, StockOpinionResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { opinionToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
+import { useWatchlist } from './useWatchlist';
 
 const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
   strong: { text: '強', color: 'bg-emerald-700/30 text-emerald-300 border-emerald-700' },
@@ -30,6 +31,9 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
     key: 'stock_history_opinion',
     makeLabel: (r) => `${r.company}${r.ticker ? ` (${r.ticker})` : ''} · ${r.region}`,
   });
+
+  const { add: addToWatchlist, has: hasInWatchlist } = useWatchlist();
+  const inWatchlist = result ? hasInWatchlist(result.ticker || '', result.company) : false;
 
   const runAnalysis = async (targetCompany: string, targetTicker: string, targetRegion: string) => {
     if (!targetCompany.trim()) {
@@ -149,10 +153,32 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
                 <h3 className="text-base font-semibold text-purple-400">{result.company}</h3>
                 {result.ticker && <span className="text-xs text-gray-500 font-mono">{result.ticker}</span>}
               </div>
-              <ExportButtons
-                markdown={opinionToMarkdown(result)}
-                filename={`opinion-${result.company}`}
-              />
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() =>
+                    addToWatchlist({
+                      ticker: result.ticker || '',
+                      company: result.company,
+                      source: 'opinion',
+                    })
+                  }
+                  disabled={inWatchlist}
+                  className={clsx(
+                    'flex items-center gap-1.5 px-2.5 py-1 text-xs rounded border transition-colors',
+                    inWatchlist
+                      ? 'text-yellow-300 bg-yellow-900/20 border-yellow-800 cursor-default'
+                      : 'text-gray-400 hover:text-yellow-300 bg-gray-800 hover:bg-yellow-900/20 border-gray-700 hover:border-yellow-800'
+                  )}
+                  title={inWatchlist ? '已在自選股' : '加入自選股'}
+                >
+                  {inWatchlist ? <Check className="w-3 h-3" /> : <Star className="w-3 h-3" />}
+                  {inWatchlist ? '已收藏' : '加入自選'}
+                </button>
+                <ExportButtons
+                  markdown={opinionToMarkdown(result)}
+                  filename={`opinion-${result.company}`}
+                />
+              </div>
             </div>
             <h4 className="text-xs font-semibold text-gray-400 mb-1">商業模式</h4>
             <p className="text-sm text-gray-300 leading-relaxed">{result.business_model}</p>

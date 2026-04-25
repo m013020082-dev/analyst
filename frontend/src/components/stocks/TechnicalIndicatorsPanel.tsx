@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart3, Loader2, FileSpreadsheet, Eye, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { computeTechnicalIndicators, fetchPrices, TechnicalIndicatorResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
@@ -219,7 +219,15 @@ function fmt(n: number | null, digits = 2): string {
   return n === null ? '—' : n.toFixed(digits);
 }
 
-export function TechnicalIndicatorsPanel() {
+interface TechnicalIndicatorsPanelProps {
+  pendingTicker?: string | null;
+  onPendingConsumed?: () => void;
+}
+
+export function TechnicalIndicatorsPanel({
+  pendingTicker,
+  onPendingConsumed,
+}: TechnicalIndicatorsPanelProps = {}) {
   const [csv, setCsv] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -230,8 +238,8 @@ export function TechnicalIndicatorsPanel() {
   const [fetching, setFetching] = useState(false);
   const [fetchedSymbol, setFetchedSymbol] = useState<string | null>(null);
 
-  const handleFetch = async (autoCompute = true) => {
-    const t = ticker.trim();
+  const runFetch = async (targetTicker: string, targetDays: number, autoCompute = true) => {
+    const t = targetTicker.trim();
     if (!t) {
       setError('請輸入 ticker（例：aapl.us、2330、tsla）');
       return;
@@ -240,7 +248,7 @@ export function TechnicalIndicatorsPanel() {
     setFetching(true);
     setFetchedSymbol(null);
     try {
-      const { csv: fetchedCsv, symbol, count } = await fetchPrices(t, days);
+      const { csv: fetchedCsv, symbol, count } = await fetchPrices(t, targetDays);
       setCsv(fetchedCsv);
       setFetchedSymbol(`${symbol} · ${count} 筆`);
       if (autoCompute) {
@@ -253,6 +261,17 @@ export function TechnicalIndicatorsPanel() {
       setFetching(false);
     }
   };
+
+  const handleFetch = (autoCompute = true) => runFetch(ticker, days, autoCompute);
+
+  useEffect(() => {
+    if (pendingTicker) {
+      setTicker(pendingTicker);
+      runFetch(pendingTicker, days, true);
+      onPendingConsumed?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingTicker]);
 
   const handleCompute = async () => {
     if (!csv.trim()) {

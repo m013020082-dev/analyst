@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star } from 'lucide-react';
 import clsx from 'clsx';
 import { StockDisclaimerBanner } from './StockDisclaimerBanner';
 import { IndustryAnalysisPanel } from './IndustryAnalysisPanel';
@@ -7,12 +7,14 @@ import { StockScreenerPanel } from './StockScreenerPanel';
 import { StockOpinionPanel } from './StockOpinionPanel';
 import { BacktestPlanPanel } from './BacktestPlanPanel';
 import { TechnicalIndicatorsPanel } from './TechnicalIndicatorsPanel';
+import { WatchlistPanel } from './WatchlistPanel';
 
-type SubTab = 'industry' | 'screener' | 'opinion' | 'backtest' | 'indicators';
+type SubTab = 'industry' | 'screener' | 'watchlist' | 'opinion' | 'backtest' | 'indicators';
 
 const BASIC_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
   { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700' },
   { id: 'screener', label: '研究候選名單', icon: Filter, color: 'bg-emerald-700' },
+  { id: 'watchlist', label: '自選股', icon: Star, color: 'bg-yellow-700' },
 ];
 
 const ADVANCED_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
@@ -25,6 +27,7 @@ export function StocksTab() {
   const [subTab, setSubTab] = useState<SubTab>('industry');
   const [advancedMode, setAdvancedMode] = useState(false);
   const [pendingOpinionCompany, setPendingOpinionCompany] = useState<string | null>(null);
+  const [pendingIndicatorTicker, setPendingIndicatorTicker] = useState<string | null>(null);
 
   const activeTabs = advancedMode ? [...BASIC_TABS, ...ADVANCED_TABS] : BASIC_TABS;
   const activeTabConfig = activeTabs.find((t) => t.id === subTab) || BASIC_TABS[0];
@@ -33,6 +36,13 @@ export function StocksTab() {
     setPendingOpinionCompany(company);
     if (!advancedMode) setAdvancedMode(true);
     setSubTab('opinion');
+  };
+
+  const handleSendToIndicators = (ticker: string) => {
+    if (!ticker.trim()) return;
+    setPendingIndicatorTicker(ticker);
+    if (!advancedMode) setAdvancedMode(true);
+    setSubTab('indicators');
   };
 
   return (
@@ -93,6 +103,12 @@ export function StocksTab() {
         <div className="max-w-5xl mx-auto">
           {subTab === 'industry' && <IndustryAnalysisPanel />}
           {subTab === 'screener' && <StockScreenerPanel onDrillDownToOpinion={handleDrillDownToOpinion} />}
+          {subTab === 'watchlist' && (
+            <WatchlistPanel
+              onSendToOpinion={handleDrillDownToOpinion}
+              onSendToIndicators={handleSendToIndicators}
+            />
+          )}
           {subTab === 'opinion' && (
             <StockOpinionPanel
               pendingCompany={pendingOpinionCompany}
@@ -100,7 +116,12 @@ export function StocksTab() {
             />
           )}
           {subTab === 'backtest' && <BacktestPlanPanel />}
-          {subTab === 'indicators' && <TechnicalIndicatorsPanel />}
+          {subTab === 'indicators' && (
+            <TechnicalIndicatorsPanel
+              pendingTicker={pendingIndicatorTicker}
+              onPendingConsumed={() => setPendingIndicatorTicker(null)}
+            />
+          )}
         </div>
       </div>
 
