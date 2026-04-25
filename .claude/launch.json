@@ -6,14 +6,14 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3001,
-      "cwd": "threads-workbench/backend"
+      "cwd": "backend"
     },
     {
       "name": "Frontend (Vite)",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 5173,
-      "cwd": "threads-workbench/frontend"
+      "cwd": "frontend"
     }
   ]
 }
