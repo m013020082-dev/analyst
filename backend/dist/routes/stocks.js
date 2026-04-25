@@ -76,6 +76,26 @@ router.post('/opinion', async (req, res) => {
         res.status(500).json({ error: message });
     }
 });
+// POST /api/stocks/peer-comparison
+router.post('/peer-comparison', async (req, res) => {
+    try {
+        const { company, ticker, region } = req.body || {};
+        if (!company || typeof company !== 'string') {
+            return res.status(400).json({ error: 'company 為必填欄位（字串）' });
+        }
+        const result = await (0, stockAnalyzerService_1.comparePeers)({
+            company,
+            ticker: typeof ticker === 'string' ? ticker : undefined,
+            region: typeof region === 'string' ? region : undefined,
+        });
+        res.json({ success: true, result });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] peer-comparison error:', message);
+        res.status(500).json({ error: message });
+    }
+});
 // POST /api/stocks/backtest-plan
 router.post('/backtest-plan', async (req, res) => {
     try {

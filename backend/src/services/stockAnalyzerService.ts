@@ -354,6 +354,118 @@ moat 請給 3 至 5 項。`;
 }
 
 // ═══════════════════════════════════════════
+// 進階：同業比較（提供相對視角，幫使用者了解該公司在同業中的相對位置）
+// ═══════════════════════════════════════════
+
+export interface PeerComparisonRequest {
+  company: string;
+  ticker?: string;
+  region?: string;
+}
+
+export interface PeerInfo {
+  name: string;
+  ticker: string;
+  similarity: string;
+  differentiation: string;
+}
+
+export interface PeerDimension {
+  dimension: string;
+  why_matters: string;
+  relative_view: string;
+}
+
+export interface PeerComparisonResult {
+  company: string;
+  ticker: string;
+  region: string;
+  peers: PeerInfo[];
+  dimensions: PeerDimension[];
+  takeaway: string;
+  caveats: string[];
+  disclaimer: string;
+}
+
+export async function comparePeers(req: PeerComparisonRequest): Promise<PeerComparisonResult> {
+  const company = req.company.trim();
+  if (!company) {
+    throw new Error('company 為必填欄位');
+  }
+  const ticker = (req.ticker || '').trim();
+  const region = req.region || '台股 / 美股';
+
+  const prompt = `請以產業研究員身分，針對下列公司產出「同業比較」研究框架。
+這是相對視角的研究輔助，使用者已知曉這不是投資建議。請務必：
+- 列出 3 至 5 個真正可比的同業（同產業、同商業模式類別）
+- 每個同業說明「為何可比」與「主要差異」
+- 用 4 至 5 個比較維度（例：規模、獲利能力、成長動能、估值方法、風險集中度）
+- 每個維度只給「相對描述」，不要寫具體本益比、目標價、股價數字
+- 不要寫「推薦」「買進」「飆股」「起漲」等字眼
+- 內容基於公開資訊與一般產業知識，不要捏造財報數字
+
+主公司：${company}${ticker ? `（代碼：${ticker}）` : ''}
+市場：${region}
+
+請只輸出以下 JSON：
+{
+  "peers": [
+    {
+      "name": "同業公司名稱",
+      "ticker": "代碼（如知道）",
+      "similarity": "30 字內，為何可比",
+      "differentiation": "30 字內，主要差異"
+    }
+  ],
+  "dimensions": [
+    {
+      "dimension": "比較維度名稱（例：規模、獲利能力、成長動能、估值、風險）",
+      "why_matters": "20 字內，為何此維度重要",
+      "relative_view": "60 字內，主公司在此維度與同業相比的相對位置（敘述式，不寫具體數字）"
+    }
+  ],
+  "takeaway": "100 字內，整體相對位置的觀察結論（仍非買賣建議）",
+  "caveats": ["此分析的限制 1", "限制 2", "限制 3"]
+}
+
+peers 給 3 至 5 個，dimensions 給 4 至 5 個。caveats 至少給 2 項提醒（例如 AI 不掌握即時財務、產業變化快、需自行查證）。`;
+
+  const raw = await callMiniMax(prompt, 4096);
+  const parsed = extractJson<{
+    peers: PeerInfo[];
+    dimensions: PeerDimension[];
+    takeaway: string;
+    caveats: string[];
+  }>(raw);
+
+  if (!parsed) {
+    throw new Error('AI 回應無法解析為 JSON，請重試');
+  }
+
+  const tc = (s: string) => convertToTraditional(s || '');
+
+  return {
+    company,
+    ticker,
+    region,
+    peers: (parsed.peers || []).map((p) => ({
+      name: tc(p.name),
+      ticker: tc(p.ticker || ''),
+      similarity: tc(p.similarity),
+      differentiation: tc(p.differentiation),
+    })),
+    dimensions: (parsed.dimensions || []).map((d) => ({
+      dimension: tc(d.dimension),
+      why_matters: tc(d.why_matters),
+      relative_view: tc(d.relative_view),
+    })),
+    takeaway: tc(parsed.takeaway),
+    caveats: (parsed.caveats || []).map(tc),
+    disclaimer: STOCK_DISCLAIMER,
+  };
+}
+
+// ═══════════════════════════════════════════
 // 進階：策略回測框架（AI 規劃如何回測，不執行回測）
 // ═══════════════════════════════════════════
 

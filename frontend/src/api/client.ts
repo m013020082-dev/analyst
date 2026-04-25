@@ -667,6 +667,42 @@ export interface StockOpinionResult {
   disclaimer: string;
 }
 
+export interface PeerInfo {
+  name: string;
+  ticker: string;
+  similarity: string;
+  differentiation: string;
+}
+
+export interface PeerDimension {
+  dimension: string;
+  why_matters: string;
+  relative_view: string;
+}
+
+export interface PeerComparisonResult {
+  company: string;
+  ticker: string;
+  region: string;
+  peers: PeerInfo[];
+  dimensions: PeerDimension[];
+  takeaway: string;
+  caveats: string[];
+  disclaimer: string;
+}
+
+export async function getPeerComparison(params: {
+  company: string;
+  ticker?: string;
+  region?: string;
+}): Promise<{ result: PeerComparisonResult }> {
+  const response = await api.post<{ result: PeerComparisonResult; success: boolean }>(
+    '/stocks/peer-comparison',
+    params
+  );
+  return response.data;
+}
+
 export interface BacktestPlanResult {
   strategy: string;
   market: string;

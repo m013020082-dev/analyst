@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye, Star, Check } from 'lucide-react';
+import { Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye, Star, Check, Users, AlertCircle } from 'lucide-react';
 import clsx from 'clsx';
-import { getStockOpinion, StockOpinionResult } from '../../api/client';
+import { getStockOpinion, getPeerComparison, StockOpinionResult, PeerComparisonResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { opinionToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
@@ -35,6 +35,29 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
   const { add: addToWatchlist, has: hasInWatchlist } = useWatchlist();
   const inWatchlist = result ? hasInWatchlist(result.ticker || '', result.company) : false;
 
+  const [peerLoading, setPeerLoading] = useState(false);
+  const [peerError, setPeerError] = useState<string | null>(null);
+  const [peerResult, setPeerResult] = useState<PeerComparisonResult | null>(null);
+
+  const handleComparePeers = async () => {
+    if (!result) return;
+    setPeerError(null);
+    setPeerLoading(true);
+    setPeerResult(null);
+    try {
+      const { result: r } = await getPeerComparison({
+        company: result.company,
+        ticker: result.ticker || undefined,
+        region: result.region,
+      });
+      setPeerResult(r);
+    } catch (err) {
+      setPeerError(err instanceof Error ? err.message : '同業比較失敗');
+    } finally {
+      setPeerLoading(false);
+    }
+  };
+
   const runAnalysis = async (targetCompany: string, targetTicker: string, targetRegion: string) => {
     if (!targetCompany.trim()) {
       setError('請輸入公司名稱');
@@ -43,6 +66,8 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
     setError(null);
     setLoading(true);
     setResult(null);
+    setPeerResult(null);
+    setPeerError(null);
     try {
       const { result: r } = await getStockOpinion({
         company: targetCompany.trim(),
@@ -255,6 +280,99 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
                 ))}
               </ul>
             </div>
+          </div>
+
+          <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-fuchsia-400" />
+                <h4 className="text-xs font-semibold text-fuchsia-400">同業比較</h4>
+                <span className="text-[11px] text-gray-500">了解這家公司在同業中的相對位置</span>
+              </div>
+              {!peerResult && (
+                <button
+                  onClick={handleComparePeers}
+                  disabled={peerLoading}
+                  className="flex items-center gap-1.5 px-3 py-1 text-xs text-white bg-fuchsia-700 hover:bg-fuchsia-600 disabled:bg-gray-700 disabled:cursor-not-allowed rounded transition-colors"
+                >
+                  {peerLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Users className="w-3 h-3" />}
+                  產生同業比較
+                </button>
+              )}
+              {peerResult && (
+                <button
+                  onClick={handleComparePeers}
+                  disabled={peerLoading}
+                  className="text-[11px] text-fuchsia-400 hover:text-fuchsia-300"
+                >
+                  {peerLoading ? '更新中...' : '重新生成'}
+                </button>
+              )}
+            </div>
+
+            {peerError && (
+              <div className="mt-3 px-3 py-2 bg-red-900/20 border border-red-800 rounded text-red-400 text-xs">
+                {peerError}
+              </div>
+            )}
+
+            {peerResult && (
+              <div className="mt-3 space-y-3">
+                <div>
+                  <div className="text-[11px] text-gray-500 mb-1.5">同業（{peerResult.peers.length}）</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {peerResult.peers.map((p, i) => (
+                      <div key={i} className="bg-gray-800/60 border border-gray-700 rounded p-2.5">
+                        <div className="flex items-baseline gap-2 mb-1">
+                          <span className="text-sm font-semibold text-fuchsia-300">{p.name}</span>
+                          {p.ticker && <span className="font-mono text-[10px] text-gray-500">{p.ticker}</span>}
+                        </div>
+                        <div className="text-[11px] text-gray-300 mb-1">
+                          <span className="text-emerald-400">可比：</span>{p.similarity}
+                        </div>
+                        <div className="text-[11px] text-gray-300">
+                          <span className="text-amber-400">差異：</span>{p.differentiation}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] text-gray-500 mb-1.5">比較維度</div>
+                  <div className="space-y-1.5">
+                    {peerResult.dimensions.map((d, i) => (
+                      <div key={i} className="bg-gray-800/40 border border-gray-700 rounded p-2.5">
+                        <div className="flex items-baseline gap-2 mb-1 flex-wrap">
+                          <span className="text-xs font-semibold text-sky-300">{d.dimension}</span>
+                          <span className="text-[10px] text-gray-500">— {d.why_matters}</span>
+                        </div>
+                        <div className="text-xs text-gray-300 leading-relaxed">{d.relative_view}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-fuchsia-900/10 border border-fuchsia-900 rounded p-3">
+                  <div className="text-[11px] font-semibold text-fuchsia-300 mb-1">綜合相對觀察</div>
+                  <p className="text-xs text-fuchsia-100 leading-relaxed">{peerResult.takeaway}</p>
+                </div>
+
+                {peerResult.caveats.length > 0 && (
+                  <div className="text-[11px] text-gray-500">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <AlertCircle className="w-3 h-3" />
+                      <span className="font-semibold">分析限制：</span>
+                    </div>
+                    <ul className="space-y-0.5 ml-4 list-disc">
+                      {peerResult.caveats.map((c, i) => (
+                        <li key={i}>{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

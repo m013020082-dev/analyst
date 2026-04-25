@@ -4,6 +4,7 @@ import {
   buildScreenerFramework,
   generateStockOpinion,
   generateBacktestPlan,
+  comparePeers,
   STOCK_DISCLAIMER,
 } from '../services/stockAnalyzerService';
 import { computeIndicators, parsePriceCSV } from '../services/technicalIndicatorService';
@@ -82,6 +83,26 @@ router.post('/opinion', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] opinion error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// POST /api/stocks/peer-comparison
+router.post('/peer-comparison', async (req: Request, res: Response) => {
+  try {
+    const { company, ticker, region } = req.body || {};
+    if (!company || typeof company !== 'string') {
+      return res.status(400).json({ error: 'company 為必填欄位（字串）' });
+    }
+    const result = await comparePeers({
+      company,
+      ticker: typeof ticker === 'string' ? ticker : undefined,
+      region: typeof region === 'string' ? region : undefined,
+    });
+    res.json({ success: true, result });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] peer-comparison error:', message);
     res.status(500).json({ error: message });
   }
 });
