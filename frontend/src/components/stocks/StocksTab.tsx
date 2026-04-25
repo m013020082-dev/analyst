@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw } from 'lucide-react';
 import clsx from 'clsx';
 import { StockDisclaimerBanner } from './StockDisclaimerBanner';
 import { IndustryAnalysisPanel } from './IndustryAnalysisPanel';
@@ -10,6 +10,46 @@ import { TechnicalIndicatorsPanel } from './TechnicalIndicatorsPanel';
 import { WatchlistPanel } from './WatchlistPanel';
 
 type SubTab = 'industry' | 'screener' | 'watchlist' | 'opinion' | 'backtest' | 'indicators';
+
+const STOCK_LOCAL_KEYS = [
+  'stock_history_industry',
+  'stock_history_screener',
+  'stock_history_opinion',
+  'stock_history_backtest',
+  'stock_watchlist',
+  'stock_disclaimer_collapsed',
+] as const;
+
+function summarizeLocalData(): { keysWithData: number; totalEntries: number } {
+  let keysWithData = 0;
+  let totalEntries = 0;
+  for (const key of STOCK_LOCAL_KEYS) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      keysWithData++;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) totalEntries += parsed.length;
+      } catch {
+        /* not JSON */
+      }
+    } catch {
+      /* localStorage unavailable */
+    }
+  }
+  return { keysWithData, totalEntries };
+}
+
+function resetAllStockData() {
+  for (const key of STOCK_LOCAL_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+}
 
 const BASIC_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
   { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700' },
@@ -77,25 +117,54 @@ export function StocksTab() {
             })}
           </div>
 
-          <button
-            onClick={() => {
-              const next = !advancedMode;
-              setAdvancedMode(next);
-              if (!next && (subTab === 'opinion' || subTab === 'backtest' || subTab === 'indicators')) {
-                setSubTab('industry');
-              }
-            }}
-            className={clsx(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap flex-shrink-0 ml-auto',
-              advancedMode
-                ? 'bg-purple-900/40 text-purple-200 border-purple-700 hover:bg-purple-900/60'
-                : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-gray-200'
-            )}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">進階模式</span>
-            {advancedMode ? '開' : '關'}
-          </button>
+          <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+            <button
+              onClick={() => {
+                const { keysWithData, totalEntries } = summarizeLocalData();
+                if (keysWithData === 0) {
+                  alert('目前沒有任何本機資料可清除。');
+                  return;
+                }
+                const detail =
+                  `將清除以下本機資料（共 ${keysWithData} 項，${totalEntries} 筆紀錄）：\n` +
+                  `· 產業趨勢分析歷史\n` +
+                  `· 研究候選名單歷史\n` +
+                  `· 個股觀點歷史\n` +
+                  `· 回測計畫歷史\n` +
+                  `· 自選股名單\n` +
+                  `· 免責聲明折疊狀態\n\n` +
+                  `此動作無法還原，確定繼續？`;
+                if (confirm(detail)) {
+                  resetAllStockData();
+                  location.reload();
+                }
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border bg-gray-800 text-gray-400 border-gray-700 hover:text-rose-300 hover:border-rose-800 hover:bg-rose-900/20 transition-colors whitespace-nowrap"
+              title="清除本機所有股票工具資料"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">重置工具</span>
+            </button>
+            <button
+              onClick={() => {
+                const next = !advancedMode;
+                setAdvancedMode(next);
+                if (!next && (subTab === 'opinion' || subTab === 'backtest' || subTab === 'indicators')) {
+                  setSubTab('industry');
+                }
+              }}
+              className={clsx(
+                'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap',
+                advancedMode
+                  ? 'bg-purple-900/40 text-purple-200 border-purple-700 hover:bg-purple-900/60'
+                  : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-gray-200'
+              )}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">進階模式</span>
+              {advancedMode ? '開' : '關'}
+            </button>
+          </div>
         </div>
 
         {advancedMode && (
