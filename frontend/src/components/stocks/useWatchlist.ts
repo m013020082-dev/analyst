@@ -107,5 +107,63 @@ export function useWatchlist() {
     [entries]
   );
 
-  return { entries, add, remove, updateNote, clear, has };
+  const importEntries = useCallback(
+    (incoming: unknown, mode: 'merge' | 'replace'): { imported: number; skipped: number; error?: string } => {
+      if (!Array.isArray(incoming)) {
+        return { imported: 0, skipped: 0, error: '匯入內容必須是 JSON 陣列' };
+      }
+      const valid: WatchlistEntry[] = [];
+      for (const item of incoming) {
+        if (!item || typeof item !== 'object') continue;
+        const o = item as Record<string, unknown>;
+        const ticker = typeof o.ticker === 'string' ? o.ticker : '';
+        const company = typeof o.company === 'string' ? o.company : '';
+        if (!ticker.trim() && !company.trim()) continue;
+        valid.push({
+          id: typeof o.id === 'string' ? o.id : makeId(),
+          ticker: ticker.trim(),
+          company: company.trim() || ticker.trim(),
+          addedAt: typeof o.addedAt === 'number' ? o.addedAt : Date.now(),
+          source: (typeof o.source === 'string' &&
+            (o.source === 'manual' || o.source === 'opinion' || o.source === 'screener' || o.source === 'industry')
+            ? o.source
+            : 'manual') as WatchlistSource,
+          note: typeof o.note === 'string' && o.note.trim() ? o.note.trim() : undefined,
+        });
+      }
+      if (valid.length === 0) {
+        return { imported: 0, skipped: 0, error: '找不到任何有效的自選股條目' };
+      }
+      let imported = 0;
+      let skipped = 0;
+      setEntries((prev) => {
+        let next: WatchlistEntry[];
+        if (mode === 'replace') {
+          next = valid.slice(0, MAX);
+          imported = next.length;
+          skipped = valid.length - imported;
+        } else {
+          const seen = new Set(prev.map((e) => dedupKey(e.ticker, e.company)));
+          const additions: WatchlistEntry[] = [];
+          for (const v of valid) {
+            const k = dedupKey(v.ticker, v.company);
+            if (seen.has(k)) {
+              skipped++;
+              continue;
+            }
+            seen.add(k);
+            additions.push(v);
+          }
+          next = [...additions, ...prev].slice(0, MAX);
+          imported = additions.length;
+        }
+        write(next);
+        return next;
+      });
+      return { imported, skipped };
+    },
+    []
+  );
+
+  return { entries, add, remove, updateNote, clear, has, importEntries };
 }

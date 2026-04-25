@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Star, Plus, Trash2, X, Brain, BarChart3, StickyNote, Check } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Star, Plus, Trash2, X, Brain, BarChart3, StickyNote, Check, Download, Upload } from 'lucide-react';
 import clsx from 'clsx';
 import { useWatchlist, WatchlistEntry, WatchlistSource } from './useWatchlist';
 import { formatHistoryTime } from './useAnalysisHistory';
@@ -17,11 +17,63 @@ interface Props {
 }
 
 export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
-  const { entries, add, remove, updateNote, clear } = useWatchlist();
+  const { entries, add, remove, updateNote, clear, importEntries } = useWatchlist();
   const [ticker, setTicker] = useState('');
   const [company, setCompany] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [ioMessage, setIoMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExport = () => {
+    if (entries.length === 0) {
+      setIoMessage({ kind: 'err', text: '名單為空，無資料可匯出' });
+      return;
+    }
+    const blob = new Blob([JSON.stringify(entries, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const today = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `stock-watchlist-${today}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setIoMessage({ kind: 'ok', text: `已匯出 ${entries.length} 筆` });
+  };
+
+  const handleFilePicked = async (file: File) => {
+    setIoMessage(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!Array.isArray(parsed)) {
+        setIoMessage({ kind: 'err', text: 'JSON 格式錯誤：必須是陣列' });
+        return;
+      }
+      let mode: 'merge' | 'replace' = 'merge';
+      if (entries.length > 0) {
+        const choice = confirm(
+          `偵測到目前已有 ${entries.length} 筆自選股，匯入檔案有 ${parsed.length} 筆。\n\n` +
+            `確定 = 取代（清空現有 → 寫入匯入內容）\n` +
+            `取消 = 合併（去重後新增不重複的條目）`
+        );
+        mode = choice ? 'replace' : 'merge';
+      }
+      const result = importEntries(parsed, mode);
+      if (result.error) {
+        setIoMessage({ kind: 'err', text: result.error });
+      } else {
+        setIoMessage({
+          kind: 'ok',
+          text: `已${mode === 'replace' ? '取代' : '合併'}：新增 ${result.imported} 筆${result.skipped > 0 ? `（略過 ${result.skipped} 筆重複）` : ''}`,
+        });
+      }
+    } catch (err) {
+      setIoMessage({ kind: 'err', text: err instanceof Error ? `JSON 解析失敗：${err.message}` : 'JSON 解析失敗' });
+    }
+  };
 
   const handleAdd = () => {
     const result = add({
@@ -63,18 +115,60 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
               </span>
             )}
           </h2>
-          {entries.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
-              onClick={() => {
-                if (confirm('確定清空所有自選股？此動作無法還原。')) clear();
-              }}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-500 hover:text-rose-400 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+              onClick={handleExport}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-400 hover:text-yellow-300 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+              title="匯出為 JSON 檔"
             >
-              <Trash2 className="w-3 h-3" />
-              清空
+              <Download className="w-3 h-3" />
+              匯出
             </button>
-          )}
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-400 hover:text-yellow-300 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+              title="從 JSON 檔匯入"
+            >
+              <Upload className="w-3 h-3" />
+              匯入
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleFilePicked(f);
+                e.target.value = '';
+              }}
+            />
+            {entries.length > 0 && (
+              <button
+                onClick={() => {
+                  if (confirm('確定清空所有自選股？此動作無法還原。')) clear();
+                }}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-500 hover:text-rose-400 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+                清空
+              </button>
+            )}
+          </div>
         </div>
+
+        {ioMessage && (
+          <div
+            className={clsx(
+              'mt-3 px-3 py-2 text-xs rounded border',
+              ioMessage.kind === 'ok'
+                ? 'bg-emerald-900/20 border-emerald-800 text-emerald-300'
+                : 'bg-rose-900/20 border-rose-800 text-rose-300'
+            )}
+          >
+            {ioMessage.text}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <input
