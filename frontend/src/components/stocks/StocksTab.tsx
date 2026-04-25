@@ -202,7 +202,7 @@ export function StocksTab() {
           />
         )}
 
-        <div className="mt-4 flex items-center gap-3 flex-wrap">
+        <div className="mt-4 flex items-center gap-2 sm:gap-3 flex-wrap">
           <div className="flex items-center gap-1 p-1 bg-gray-800 rounded-lg overflow-x-auto max-w-full">
             {activeTabs.map((t) => {
               const Icon = t.icon;
@@ -211,7 +211,7 @@ export function StocksTab() {
                   key={t.id}
                   onClick={() => setSubTab(t.id)}
                   className={clsx(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap flex-shrink-0',
+                    'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap flex-shrink-0',
                     subTab === t.id ? `${t.color} text-white` : 'text-gray-400 hover:text-gray-200'
                   )}
                 >
@@ -222,7 +222,7 @@ export function StocksTab() {
             })}
           </div>
 
-          <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 ml-auto flex-shrink-0 flex-wrap">
             <button
               onClick={() => setShowShortcuts(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border bg-gray-800 text-gray-400 border-gray-700 hover:text-indigo-300 hover:border-indigo-800 hover:bg-indigo-900/20 transition-colors whitespace-nowrap"
@@ -266,6 +266,7 @@ export function StocksTab() {
                   setSubTab('industry');
                 }
               }}
+              title={`進階模式：${advancedMode ? '開' : '關'}（個股觀點 / 回測 / 技術指標）`}
               className={clsx(
                 'flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap',
                 advancedMode
@@ -274,8 +275,7 @@ export function StocksTab() {
               )}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">進階模式</span>
-              {advancedMode ? '開' : '關'}
+              <span className="hidden sm:inline">進階 {advancedMode ? '開' : '關'}</span>
             </button>
           </div>
         </div>
