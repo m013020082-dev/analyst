@@ -10,7 +10,13 @@ import { copyShareUrl, writeStocksHash } from './stocksUrlState';
 
 interface StockScreenerPanelProps {
   onDrillDownToOpinion?: (company: string) => void;
-  pendingIndustry?: string | null;
+  pendingQuery?: {
+    industry?: string;
+    region?: string;
+    market_cap?: MarketCap;
+    growth_profile?: GrowthProfile;
+    notes?: string;
+  } | null;
   onPendingConsumed?: () => void;
 }
 
@@ -33,7 +39,7 @@ const GROWTH_OPTIONS: { value: GrowthProfile; label: string }[] = [
 
 export function StockScreenerPanel({
   onDrillDownToOpinion,
-  pendingIndustry,
+  pendingQuery,
   onPendingConsumed,
 }: StockScreenerPanelProps = {}) {
   const [industry, setIndustry] = useState('');
@@ -105,13 +111,21 @@ export function StockScreenerPanel({
   };
 
   useEffect(() => {
-    if (pendingIndustry) {
-      setIndustry(pendingIndustry);
-      runScreen(pendingIndustry, region, marketCap, growthProfile, notes);
-      onPendingConsumed?.();
-    }
+    if (!pendingQuery) return;
+    const ind = pendingQuery.industry || '';
+    const reg = pendingQuery.region || region;
+    const mc = pendingQuery.market_cap || marketCap;
+    const gp = pendingQuery.growth_profile || growthProfile;
+    const nt = pendingQuery.notes || '';
+    setIndustry(ind);
+    if (pendingQuery.region) setRegion(pendingQuery.region);
+    if (pendingQuery.market_cap) setMarketCap(pendingQuery.market_cap);
+    if (pendingQuery.growth_profile) setGrowthProfile(pendingQuery.growth_profile);
+    if (pendingQuery.notes !== undefined) setNotes(pendingQuery.notes);
+    runScreen(ind, reg, mc, gp, nt);
+    onPendingConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingIndustry]);
+  }, [pendingQuery]);
 
   return (
     <div className="space-y-4">

@@ -71,7 +71,13 @@ export function StocksTab() {
   const [pendingOpinionTicker, setPendingOpinionTicker] = useState<string | null>(null);
   const [pendingOpinionRegion, setPendingOpinionRegion] = useState<string | null>(null);
   const [pendingIndicatorTicker, setPendingIndicatorTicker] = useState<string | null>(null);
-  const [pendingScreenerIndustry, setPendingScreenerIndustry] = useState<string | null>(null);
+  const [pendingScreenerQuery, setPendingScreenerQuery] = useState<{
+    industry?: string;
+    region?: string;
+    market_cap?: 'small' | 'mid' | 'large' | 'any';
+    growth_profile?: 'high_growth' | 'stable' | 'turnaround' | 'any';
+    notes?: string;
+  } | null>(null);
   const [pendingIndustryQuery, setPendingIndustryQuery] = useState<{ industry: string; region?: string; horizon?: number } | null>(null);
   const [pendingBacktestQuery, setPendingBacktestQuery] = useState<{ strategy: string; market?: string; period?: string } | null>(null);
 
@@ -89,8 +95,17 @@ export function StocksTab() {
         region: params.region,
         horizon: params.horizon ? Number(params.horizon) : undefined,
       });
-    } else if (subtab === 'screener' && params.industry) {
-      setPendingScreenerIndustry(params.industry);
+    } else if (subtab === 'screener' && (params.industry || params.region || params.market_cap || params.growth_profile || params.notes)) {
+      const mc = params.market_cap;
+      const gp = params.growth_profile;
+      setPendingScreenerQuery({
+        industry: params.industry,
+        region: params.region,
+        market_cap: mc === 'small' || mc === 'mid' || mc === 'large' || mc === 'any' ? mc : undefined,
+        growth_profile:
+          gp === 'high_growth' || gp === 'stable' || gp === 'turnaround' || gp === 'any' ? gp : undefined,
+        notes: params.notes,
+      });
     } else if (subtab === 'opinion' && params.company) {
       setPendingOpinionCompany(params.company);
       setPendingOpinionTicker(params.ticker || null);
@@ -129,7 +144,7 @@ export function StocksTab() {
 
   const handleDrillDownToScreener = (industry: string) => {
     if (!industry.trim()) return;
-    setPendingScreenerIndustry(industry);
+    setPendingScreenerQuery({ industry });
     setSubTab('screener');
   };
 
@@ -228,8 +243,8 @@ export function StocksTab() {
           {subTab === 'screener' && (
             <StockScreenerPanel
               onDrillDownToOpinion={handleDrillDownToOpinion}
-              pendingIndustry={pendingScreenerIndustry}
-              onPendingConsumed={() => setPendingScreenerIndustry(null)}
+              pendingQuery={pendingScreenerQuery}
+              onPendingConsumed={() => setPendingScreenerQuery(null)}
             />
           )}
           {subTab === 'watchlist' && (
