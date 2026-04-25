@@ -5,6 +5,7 @@ import { ExportButtons } from './ExportButtons';
 import { screenerToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
+import { AnalysisSkeleton } from './AnalysisSkeleton';
 
 interface StockScreenerPanelProps {
   onDrillDownToOpinion?: (company: string) => void;
@@ -199,6 +200,8 @@ export function StockScreenerPanel({
           </div>
         )}
       </div>
+
+      {loading && !result && <AnalysisSkeleton variant="screener" />}
 
       {result && (
         <div className="space-y-3">

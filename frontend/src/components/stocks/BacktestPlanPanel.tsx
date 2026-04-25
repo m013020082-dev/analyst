@@ -5,6 +5,7 @@ import { ExportButtons } from './ExportButtons';
 import { backtestToMarkdown, backtestToPython, downloadPython } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
+import { AnalysisSkeleton } from './AnalysisSkeleton';
 
 const PRESET_STRATEGIES = [
   '營收月增率連續 3 個月 > 20% 且本益比 < 歷史 30 分位 → 進場',
@@ -143,6 +144,8 @@ export function BacktestPlanPanel() {
           </div>
         )}
       </div>
+
+      {loading && !result && <AnalysisSkeleton variant="backtest" />}
 
       {result && (
         <div className="space-y-3">

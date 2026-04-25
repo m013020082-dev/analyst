@@ -5,6 +5,7 @@ import { ExportButtons } from './ExportButtons';
 import { industryToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
+import { AnalysisSkeleton } from './AnalysisSkeleton';
 
 const PRESET_INDUSTRIES = [
   'AI 基礎設施',
@@ -153,6 +154,8 @@ export function IndustryAnalysisPanel({ onDrillDownToScreener }: IndustryAnalysi
           </div>
         )}
       </div>
+
+      {loading && !result && <AnalysisSkeleton variant="industry" />}
 
       {result && (
         <div className="space-y-3">

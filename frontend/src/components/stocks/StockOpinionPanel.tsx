@@ -7,6 +7,7 @@ import { opinionToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
 import { useWatchlist } from './useWatchlist';
+import { AnalysisSkeleton } from './AnalysisSkeleton';
 
 const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
   strong: { text: '強', color: 'bg-emerald-700/30 text-emerald-300 border-emerald-700' },
@@ -170,6 +171,8 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
         )}
       </div>
 
+      {loading && !result && <AnalysisSkeleton variant="opinion" />}
+
       {result && (
         <div className="space-y-3">
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
@@ -313,6 +316,12 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
             {peerError && (
               <div className="mt-3 px-3 py-2 bg-red-900/20 border border-red-800 rounded text-red-400 text-xs">
                 {peerError}
+              </div>
+            )}
+
+            {peerLoading && !peerResult && (
+              <div className="mt-3">
+                <AnalysisSkeleton variant="peer" />
               </div>
             )}
 
