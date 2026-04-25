@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard } from 'lucide-react';
 import clsx from 'clsx';
 import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
+import { useStocksKeyboard } from './useStocksKeyboard';
+import { ShortcutsOverlay } from './ShortcutsOverlay';
 import { StockDisclaimerBanner } from './StockDisclaimerBanner';
 import { IndustryAnalysisPanel } from './IndustryAnalysisPanel';
 import { StockScreenerPanel } from './StockScreenerPanel';
@@ -82,6 +84,23 @@ export function StocksTab() {
   const [pendingIndustryQuery, setPendingIndustryQuery] = useState<{ industry: string; region?: string; horizon?: number } | null>(null);
   const [pendingBacktestQuery, setPendingBacktestQuery] = useState<{ strategy: string; market?: string; period?: string } | null>(null);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !isOnboarded());
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
+  const switchTab = useCallback(
+    (tab: SubTab) => {
+      if (tab === 'opinion' || tab === 'backtest' || tab === 'indicators') {
+        setAdvancedMode((prev) => prev || true);
+      }
+      setSubTab(tab);
+    },
+    []
+  );
+
+  useStocksKeyboard({
+    onSwitchTab: switchTab,
+    onToggleHelp: () => setShowShortcuts((v) => !v),
+    onCloseHelp: () => setShowShortcuts(false),
+  });
 
   // Read hash on mount: route to subtab + populate pending state
   useEffect(() => {
@@ -202,6 +221,14 @@ export function StocksTab() {
 
           <div className="flex items-center gap-2 ml-auto flex-shrink-0">
             <button
+              onClick={() => setShowShortcuts(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border bg-gray-800 text-gray-400 border-gray-700 hover:text-indigo-300 hover:border-indigo-800 hover:bg-indigo-900/20 transition-colors whitespace-nowrap"
+              title="鍵盤快捷鍵（按 ?）"
+            >
+              <Keyboard className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">快捷鍵</span>
+            </button>
+            <button
               onClick={() => {
                 const { keysWithData, totalEntries } = summarizeLocalData();
                 if (keysWithData === 0) {
@@ -309,6 +336,8 @@ export function StocksTab() {
 
       {/* Active tab indicator (suppress unused warning) */}
       <div className="hidden">{activeTabConfig.label}</div>
+
+      <ShortcutsOverlay open={showShortcuts} onClose={() => setShowShortcuts(false)} />
     </div>
   );
 }
