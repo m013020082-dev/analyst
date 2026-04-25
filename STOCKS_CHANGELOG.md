@@ -1,12 +1,14 @@
 # 獨立股票/產業分析工具 — 自動化開發紀錄
 
-**期間：** 2026-04-25 ~ 2026-04-26（自動 loop 模式，自走 22+ 輪）
+**期間：** 2026-04-25 ~ 2026-04-27（自動 loop 模式，自走 31 輪 commits）
 **範圍：** `frontend/src/components/stocks/`、`backend/src/{routes,services}/stocks*` 為主
 **定位：** 研究輔助工具，**不構成投資建議**；所有結果都附免責聲明
 
 ## TL;DR
 
-22 個 commit，把這個股票工具從「五個 AI 面板各做各的」升級為「跨面板連動 + 本機歷史 + 分享連結 + 自選股 + 真實資料抓取 + 鍵盤快捷鍵」的完整研究工作台。**完全沒有動到任何 Threads 相關的程式碼**（依使用者指示視這個專案為獨立工具）。
+31 個 commit，把這個股票工具從「五個 AI 面板各做各的」升級為「跨面板連動 + 本機歷史 + 分享連結 + 自選股 + 真實資料抓取 + 鍵盤快捷鍵 + 獨立入口」的完整研究工作台。**完全沒有動到任何 Threads 相關的程式碼**（依使用者指示視這個專案為獨立工具）。
+
+**獨立入口：** `http://localhost:5173/stocks.html`（不需 Google 登入）。
 
 ---
 
@@ -63,11 +65,31 @@
 
 - **第一次造訪 onboarding**：三張範例查詢卡片（產業/個股/技術指標），點擊立即執行
 - **鍵盤快捷鍵**：Ctrl/⌘ + 1..6 切 sub-tab、`?` 顯示說明 overlay、`Esc` 關閉；input focus 時自動忽略
-- **URL hash 分享連結**：`#stocks/<subtab>?key=value...`，4 個 AI 面板都能複製當前查詢條件
+- **URL hash 分享連結**：`#stocks/<subtab>?key=value...`，4 個 AI 面板都能複製當前查詢條件（Screener 還原完整 criteria）
 - **Loading skeleton**：5 種 variant（industry/screener/opinion/backtest/peer），用 animate-pulse 模擬實際結果布局
 - **重置工具按鈕**：列出實際本機資料筆數，confirm 後清空 6 個 keys 並 reload
 - **Backtest Python 骨架升級**：下載即可執行（內建 stooq fetch + matplotlib equity/drawdown/SMA 三層圖）
-- **三角化錯誤處理**：所有 AI 呼叫失敗都顯示 inline 紅框錯誤；網路 / 解析 / quota 各情境分別處理
+- **研究儀表板**：可折疊統計條，5 張卡片顯示各 history key 的條目數，點擊跳到對應 sub-tab
+- **Watchlist 空狀態 quick-add**：6 顆熱門代碼 chip（AAPL/MSFT/NVDA/TSM/2330/0700.hk）降低首次門檻
+- **Mobile 響應式**：toolbar gap 縮放、進階模式 label 統一、Backtest 市場/期間 grid 響應化
+- **fetch-prices in-memory cache**：5 分鐘 TTL，200 條上限 LRU，X-Cache header 標記 HIT/MISS
+
+### 6. 獨立入口（iteration 28）
+
+`stocks.html` 是 vite multi-entry 中的獨立入口，**不經 LoginPage / AuthContext**：
+
+```
+frontend/
+├── index.html              ← Threads 主入口（既有，不動）
+├── stocks.html             ← 股票工具獨立入口（新增）
+├── src/
+│   ├── main.tsx            ← Threads 入口腳本（不動）
+│   ├── main-stocks.tsx     ← stocks 入口腳本
+│   └── StocksApp.tsx       ← minimal shell（小 logo + backend status + StocksTab）
+└── vite.config.ts          ← 加 build.rollupOptions.input { main, stocks }
+```
+
+後端 stocks router (`/api/stocks/*`) 本來就無 authMiddleware，無需改動。
 
 ---
 
@@ -96,6 +118,15 @@ dabd234 refactor(stocks): 累積清理（合併 lucide imports + 整理 state �
 c5d7f8c fix(stocks): Screener URL hash 還原完整 criteria
 893ae83 feat(stocks): 第一次造訪顯示 onboarding 卡片
 2e6dfa7 feat(stocks): 鍵盤快捷鍵 + 快捷鍵說明 overlay
+626ddb9 docs(stocks): 加入 STOCKS_CHANGELOG.md
+276af6d feat(stocks): 研究儀表板顯示本機累積資料
+417350a fix(stocks): mobile 響應式微調
+13208c5 perf(stocks): fetch-prices 加 in-memory cache（5min TTL）
+6f9aedb chore: 修正 .claude/launch.json 的 cwd 路徑
+0a348c7 feat(stocks): 獨立入口頁 stocks.html（不需 Google 登入）
+f38ac83 fix(stocks): onboarding 標題擠版 + CHANGELOG 補啟動方式
+eceb657 docs: README 加入「Stock Research Workbench」獨立章節
+e3fd5dc feat(stocks): WatchlistPanel 空狀態加 quick-add 按鈕
 ```
 
 ---
