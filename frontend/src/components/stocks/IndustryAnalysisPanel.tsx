@@ -25,7 +25,7 @@ export function IndustryAnalysisPanel() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IndustryAnalysisResult | null>(null);
 
-  const { history, save, remove, clear } = useAnalysisHistory<IndustryAnalysisResult>({
+  const { history, save, remove, clear, updateNote } = useAnalysisHistory<IndustryAnalysisResult>({
     key: 'stock_history_industry',
     makeLabel: (r) => `${r.industry} · ${r.region} · ${r.horizon_years}年`,
   });
@@ -74,6 +74,7 @@ export function IndustryAnalysisPanel() {
             }}
             onRemove={remove}
             onClear={clear}
+            onUpdateNote={updateNote}
             accentClass="text-indigo-400"
           />
         </div>

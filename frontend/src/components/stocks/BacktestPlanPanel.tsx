@@ -21,7 +21,7 @@ export function BacktestPlanPanel() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BacktestPlanResult | null>(null);
 
-  const { history, save, remove, clear } = useAnalysisHistory<BacktestPlanResult>({
+  const { history, save, remove, clear, updateNote } = useAnalysisHistory<BacktestPlanResult>({
     key: 'stock_history_backtest',
     makeLabel: (r) => `${r.strategy.slice(0, 30)}${r.strategy.length > 30 ? '…' : ''} · ${r.market}`,
   });
@@ -75,6 +75,7 @@ export function BacktestPlanPanel() {
             }}
             onRemove={remove}
             onClear={clear}
+            onUpdateNote={updateNote}
             accentClass="text-blue-400"
           />
         </div>

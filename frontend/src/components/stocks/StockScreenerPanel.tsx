@@ -37,7 +37,7 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScreenerResult | null>(null);
 
-  const { history, save, remove, clear } = useAnalysisHistory<ScreenerResult>({
+  const { history, save, remove, clear, updateNote } = useAnalysisHistory<ScreenerResult>({
     key: 'stock_history_screener',
     makeLabel: (r) =>
       `${r.criteria.industry || '廣泛'} · ${r.criteria.region} · ${r.criteria.market_cap}/${r.criteria.growth_profile}`,
@@ -86,6 +86,7 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
             }}
             onRemove={remove}
             onClear={clear}
+            onUpdateNote={updateNote}
             accentClass="text-emerald-400"
           />
         </div>

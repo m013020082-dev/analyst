@@ -5,6 +5,7 @@ export interface HistoryEntry<T> {
   timestamp: number;
   label: string;
   result: T;
+  note?: string;
 }
 
 interface Options<T> {
@@ -77,7 +78,18 @@ export function useAnalysisHistory<T>({ key, makeLabel, max = 20 }: Options<T>) 
     writeHistory(key, []);
   }, [key]);
 
-  return { history, save, remove, clear };
+  const updateNote = useCallback(
+    (id: string, note: string) => {
+      setHistory((prev) => {
+        const next = prev.map((e) => (e.id === id ? { ...e, note: note.trim() || undefined } : e));
+        writeHistory(key, next);
+        return next;
+      });
+    },
+    [key]
+  );
+
+  return { history, save, remove, clear, updateNote };
 }
 
 export function formatHistoryTime(ts: number): string {

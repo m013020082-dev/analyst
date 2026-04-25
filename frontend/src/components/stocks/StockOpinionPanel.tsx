@@ -26,7 +26,7 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<StockOpinionResult | null>(null);
 
-  const { history, save, remove, clear } = useAnalysisHistory<StockOpinionResult>({
+  const { history, save, remove, clear, updateNote } = useAnalysisHistory<StockOpinionResult>({
     key: 'stock_history_opinion',
     makeLabel: (r) => `${r.company}${r.ticker ? ` (${r.ticker})` : ''} · ${r.region}`,
   });
@@ -90,6 +90,7 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
             }}
             onRemove={remove}
             onClear={clear}
+            onUpdateNote={updateNote}
             accentClass="text-purple-400"
           />
         </div>
