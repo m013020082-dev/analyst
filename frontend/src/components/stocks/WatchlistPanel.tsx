@@ -1,8 +1,42 @@
-import { useRef, useState } from 'react';
-import { Star, Plus, Trash2, X, Brain, BarChart3, StickyNote, Check, Download, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Star, Plus, Trash2, X, Brain, BarChart3, StickyNote, Check, Download, Upload, Search, ArrowUpDown,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { useWatchlist, WatchlistEntry, WatchlistSource } from './useWatchlist';
 import { formatHistoryTime } from './useAnalysisHistory';
+
+type SortKey = 'newest' | 'oldest' | 'ticker_asc' | 'company_asc' | 'source';
+
+const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'newest', label: '最新加入' },
+  { value: 'oldest', label: '最舊加入' },
+  { value: 'ticker_asc', label: 'Ticker A→Z' },
+  { value: 'company_asc', label: '公司 A→Z' },
+  { value: 'source', label: '來源' },
+];
+
+const VIEW_KEY = 'stock_watchlist_view';
+
+function readView(): SortKey {
+  try {
+    const raw = localStorage.getItem(VIEW_KEY);
+    if (raw === 'newest' || raw === 'oldest' || raw === 'ticker_asc' || raw === 'company_asc' || raw === 'source') {
+      return raw;
+    }
+  } catch {
+    /* ignore */
+  }
+  return 'newest';
+}
+
+function writeView(v: SortKey) {
+  try {
+    localStorage.setItem(VIEW_KEY, v);
+  } catch {
+    /* ignore */
+  }
+}
 
 const SOURCE_LABEL: Record<WatchlistSource, { text: string; color: string }> = {
   manual: { text: '手動', color: 'text-gray-400 bg-gray-800 border-gray-700' },
@@ -24,6 +58,46 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
   const [noteDraft, setNoteDraft] = useState('');
   const [ioMessage, setIoMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>(() => readView());
+
+  useEffect(() => {
+    writeView(sortKey);
+  }, [sortKey]);
+
+  const visibleEntries = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    let filtered = entries;
+    if (q) {
+      filtered = entries.filter(
+        (e) =>
+          e.ticker.toLowerCase().includes(q) ||
+          e.company.toLowerCase().includes(q) ||
+          (e.note || '').toLowerCase().includes(q)
+      );
+    }
+    const sorted = [...filtered];
+    switch (sortKey) {
+      case 'newest':
+        sorted.sort((a, b) => b.addedAt - a.addedAt);
+        break;
+      case 'oldest':
+        sorted.sort((a, b) => a.addedAt - b.addedAt);
+        break;
+      case 'ticker_asc':
+        sorted.sort((a, b) => a.ticker.localeCompare(b.ticker) || a.company.localeCompare(b.company));
+        break;
+      case 'company_asc':
+        sorted.sort((a, b) => a.company.localeCompare(b.company) || a.ticker.localeCompare(b.ticker));
+        break;
+      case 'source':
+        sorted.sort((a, b) => a.source.localeCompare(b.source) || b.addedAt - a.addedAt);
+        break;
+    }
+    return sorted;
+  }, [entries, query, sortKey]);
+
+  const isFiltered = query.trim().length > 0;
 
   const handleExport = () => {
     if (entries.length === 0) {
@@ -206,8 +280,58 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
           <div className="text-xs text-gray-600">在上方輸入代碼，或從「個股觀點」「篩選」結果加入</div>
         </div>
       ) : (
+        <>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative flex-1 min-w-[160px]">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜尋 ticker / 公司 / 筆記..."
+                className="w-full pl-8 pr-8 py-1.5 bg-gray-900 border border-gray-700 rounded text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-yellow-600"
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
+                  title="清除搜尋"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs">
+              <ArrowUpDown className="w-3 h-3 text-gray-500" />
+              <select
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value as SortKey)}
+                className="px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs text-gray-300 focus:outline-none focus:border-yellow-600"
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="text-[11px] text-gray-500 ml-auto">
+              {isFiltered ? `${visibleEntries.length} / ${entries.length} 筆` : `${entries.length} 筆`}
+            </div>
+          </div>
+
+          {visibleEntries.length === 0 ? (
+            <div className="bg-gray-900 border border-gray-800 rounded-lg p-6 text-center text-xs text-gray-500">
+              沒有符合「{query}」的條目。
+              <button
+                onClick={() => setQuery('')}
+                className="ml-2 text-yellow-400 hover:text-yellow-300 underline underline-offset-2"
+              >
+                清除搜尋
+              </button>
+            </div>
+          ) : (
         <div className="bg-gray-900 border border-gray-800 rounded-lg overflow-hidden">
-          {entries.map((entry, idx) => {
+          {visibleEntries.map((entry, idx) => {
             const sLabel = SOURCE_LABEL[entry.source] || SOURCE_LABEL.manual;
             const isEditing = editingNoteId === entry.id;
             return (
@@ -300,6 +424,8 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
             );
           })}
         </div>
+          )}
+        </>
       )}
     </div>
   );
