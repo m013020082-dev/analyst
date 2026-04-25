@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, AlertTriangle, Database, FileCode2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, AlertTriangle, Database, FileCode2, Link2 } from 'lucide-react';
 import { getBacktestPlan, BacktestPlanResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { backtestToMarkdown, backtestToPython, downloadPython } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
 import { AnalysisSkeleton } from './AnalysisSkeleton';
+import { copyShareUrl, writeStocksHash } from './stocksUrlState';
 
 const PRESET_STRATEGIES = [
   '營收月增率連續 3 個月 > 20% 且本益比 < 歷史 30 分位 → 進場',
@@ -14,22 +16,27 @@ const PRESET_STRATEGIES = [
   '產業 Capex 年增率轉正 + 庫存月數下降 → 進場',
 ];
 
-export function BacktestPlanPanel() {
+interface BacktestPlanPanelProps {
+  pendingQuery?: { strategy: string; market?: string; period?: string } | null;
+  onPendingConsumed?: () => void;
+}
+
+export function BacktestPlanPanel({ pendingQuery, onPendingConsumed }: BacktestPlanPanelProps = {}) {
   const [strategy, setStrategy] = useState('');
   const [market, setMarket] = useState('台股 / 美股');
   const [period, setPeriod] = useState('近 10 年');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BacktestPlanResult | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const { history, save, remove, clear, updateNote } = useAnalysisHistory<BacktestPlanResult>({
     key: 'stock_history_backtest',
     makeLabel: (r) => `${r.strategy.slice(0, 30)}${r.strategy.length > 30 ? '…' : ''} · ${r.market}`,
   });
 
-  const handleAnalyze = async (preset?: string) => {
-    const target = (preset || strategy).trim();
-    if (!target) {
+  const runAnalysis = async (target: string, targetMarket: string, targetPeriod: string) => {
+    if (!target.trim()) {
       setError('請輸入策略描述');
       return;
     }
@@ -39,16 +46,47 @@ export function BacktestPlanPanel() {
     try {
       const { result: r } = await getBacktestPlan({
         strategy: target,
-        market,
-        period,
+        market: targetMarket,
+        period: targetPeriod,
       });
       setResult(r);
       save(r);
-      if (preset) setStrategy(preset);
+      writeStocksHash('backtest', { strategy: r.strategy, market: r.market, period: r.period });
     } catch (err) {
       setError(err instanceof Error ? err.message : '失敗');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAnalyze = async (preset?: string) => {
+    if (preset) setStrategy(preset);
+    await runAnalysis((preset || strategy).trim(), market, period);
+  };
+
+  useEffect(() => {
+    if (pendingQuery && pendingQuery.strategy) {
+      const m = pendingQuery.market || market;
+      const p = pendingQuery.period || period;
+      setStrategy(pendingQuery.strategy);
+      if (pendingQuery.market) setMarket(pendingQuery.market);
+      if (pendingQuery.period) setPeriod(pendingQuery.period);
+      runAnalysis(pendingQuery.strategy, m, p);
+      onPendingConsumed?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingQuery]);
+
+  const handleCopyLink = async () => {
+    if (!result) return;
+    const ok = await copyShareUrl('backtest', {
+      strategy: result.strategy,
+      market: result.market,
+      period: result.period,
+    });
+    if (ok) {
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 1500);
     }
   };
 
@@ -169,6 +207,14 @@ export function BacktestPlanPanel() {
                 >
                   <FileCode2 className="w-3 h-3" />
                   下載 Python 骨架
+                </button>
+                <button
+                  onClick={handleCopyLink}
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-gray-400 hover:text-blue-300 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+                  title="複製可分享的連結"
+                >
+                  <Link2 className="w-3 h-3" />
+                  {shareCopied ? '已複製連結' : '複製連結'}
                 </button>
               </div>
             </div>

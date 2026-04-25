@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw } from 'lucide-react';
 import clsx from 'clsx';
+import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
 import { StockDisclaimerBanner } from './StockDisclaimerBanner';
 import { IndustryAnalysisPanel } from './IndustryAnalysisPanel';
 import { StockScreenerPanel } from './StockScreenerPanel';
@@ -9,7 +10,7 @@ import { BacktestPlanPanel } from './BacktestPlanPanel';
 import { TechnicalIndicatorsPanel } from './TechnicalIndicatorsPanel';
 import { WatchlistPanel } from './WatchlistPanel';
 
-type SubTab = 'industry' | 'screener' | 'watchlist' | 'opinion' | 'backtest' | 'indicators';
+type SubTab = StockSubtab;
 
 const STOCK_LOCAL_KEYS = [
   'stock_history_industry',
@@ -67,8 +68,48 @@ export function StocksTab() {
   const [subTab, setSubTab] = useState<SubTab>('industry');
   const [advancedMode, setAdvancedMode] = useState(false);
   const [pendingOpinionCompany, setPendingOpinionCompany] = useState<string | null>(null);
+  const [pendingOpinionTicker, setPendingOpinionTicker] = useState<string | null>(null);
+  const [pendingOpinionRegion, setPendingOpinionRegion] = useState<string | null>(null);
   const [pendingIndicatorTicker, setPendingIndicatorTicker] = useState<string | null>(null);
   const [pendingScreenerIndustry, setPendingScreenerIndustry] = useState<string | null>(null);
+  const [pendingIndustryQuery, setPendingIndustryQuery] = useState<{ industry: string; region?: string; horizon?: number } | null>(null);
+  const [pendingBacktestQuery, setPendingBacktestQuery] = useState<{ strategy: string; market?: string; period?: string } | null>(null);
+
+  // Read hash on mount: route to subtab + populate pending state
+  useEffect(() => {
+    const { subtab, params } = parseStocksHash();
+    if (!subtab) return;
+    if (subtab === 'opinion' || subtab === 'backtest' || subtab === 'indicators') {
+      setAdvancedMode(true);
+    }
+    setSubTab(subtab);
+    if (subtab === 'industry' && params.industry) {
+      setPendingIndustryQuery({
+        industry: params.industry,
+        region: params.region,
+        horizon: params.horizon ? Number(params.horizon) : undefined,
+      });
+    } else if (subtab === 'screener' && params.industry) {
+      setPendingScreenerIndustry(params.industry);
+    } else if (subtab === 'opinion' && params.company) {
+      setPendingOpinionCompany(params.company);
+      setPendingOpinionTicker(params.ticker || null);
+      setPendingOpinionRegion(params.region || null);
+    } else if (subtab === 'indicators' && params.ticker) {
+      setPendingIndicatorTicker(params.ticker);
+    } else if (subtab === 'backtest' && params.strategy) {
+      setPendingBacktestQuery({
+        strategy: params.strategy,
+        market: params.market,
+        period: params.period,
+      });
+    }
+  }, []);
+
+  // Write hash when sub-tab changes (preserves scrollY via replaceState)
+  useEffect(() => {
+    writeStocksHash(subTab, {});
+  }, [subTab]);
 
   const activeTabs = advancedMode ? [...BASIC_TABS, ...ADVANCED_TABS] : BASIC_TABS;
   const activeTabConfig = activeTabs.find((t) => t.id === subTab) || BASIC_TABS[0];
@@ -178,7 +219,11 @@ export function StocksTab() {
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-5xl mx-auto">
           {subTab === 'industry' && (
-            <IndustryAnalysisPanel onDrillDownToScreener={handleDrillDownToScreener} />
+            <IndustryAnalysisPanel
+              onDrillDownToScreener={handleDrillDownToScreener}
+              pendingQuery={pendingIndustryQuery}
+              onPendingConsumed={() => setPendingIndustryQuery(null)}
+            />
           )}
           {subTab === 'screener' && (
             <StockScreenerPanel
@@ -196,10 +241,21 @@ export function StocksTab() {
           {subTab === 'opinion' && (
             <StockOpinionPanel
               pendingCompany={pendingOpinionCompany}
-              onPendingConsumed={() => setPendingOpinionCompany(null)}
+              pendingTicker={pendingOpinionTicker}
+              pendingRegion={pendingOpinionRegion}
+              onPendingConsumed={() => {
+                setPendingOpinionCompany(null);
+                setPendingOpinionTicker(null);
+                setPendingOpinionRegion(null);
+              }}
             />
           )}
-          {subTab === 'backtest' && <BacktestPlanPanel />}
+          {subTab === 'backtest' && (
+            <BacktestPlanPanel
+              pendingQuery={pendingBacktestQuery}
+              onPendingConsumed={() => setPendingBacktestQuery(null)}
+            />
+          )}
           {subTab === 'indicators' && (
             <TechnicalIndicatorsPanel
               pendingTicker={pendingIndicatorTicker}

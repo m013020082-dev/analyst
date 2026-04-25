@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Filter, Loader2, ListChecks, AlertOctagon, ArrowRight } from 'lucide-react';
+import { Filter, Loader2, ListChecks, AlertOctagon, ArrowRight, Link2 } from 'lucide-react';
 import { screenStocks, ScreenerResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { screenerToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
 import { AnalysisSkeleton } from './AnalysisSkeleton';
+import { copyShareUrl, writeStocksHash } from './stocksUrlState';
 
 interface StockScreenerPanelProps {
   onDrillDownToOpinion?: (company: string) => void;
@@ -70,6 +71,13 @@ export function StockScreenerPanel({
       });
       setResult(r);
       save(r);
+      writeStocksHash('screener', {
+        industry: r.criteria.industry || undefined,
+        region: r.criteria.region,
+        market_cap: r.criteria.market_cap,
+        growth_profile: r.criteria.growth_profile,
+        notes: r.criteria.notes || undefined,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : '篩選失敗');
     } finally {
@@ -79,6 +87,23 @@ export function StockScreenerPanel({
 
   const handleScreen = () => runScreen(industry, region, marketCap, growthProfile, notes);
 
+  const [shareCopied, setShareCopied] = useState(false);
+  const handleCopyLink = async () => {
+    if (!result) return;
+    const c = result.criteria;
+    const ok = await copyShareUrl('screener', {
+      industry: c.industry || undefined,
+      region: c.region,
+      market_cap: c.market_cap,
+      growth_profile: c.growth_profile,
+      notes: c.notes || undefined,
+    });
+    if (ok) {
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 1500);
+    }
+  };
+
   useEffect(() => {
     if (pendingIndustry) {
       setIndustry(pendingIndustry);
@@ -87,6 +112,9 @@ export function StockScreenerPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingIndustry]);
+
+  // Note: Screener also reads URL hash params via StocksTab → pendingIndustry only;
+  // for richer hash params (region, market_cap...) we'd need a richer pendingQuery prop.
 
   return (
     <div className="space-y-4">
@@ -208,10 +236,20 @@ export function StockScreenerPanel({
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
             <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
               <h3 className="text-xs font-semibold text-gray-400">研究方向</h3>
-              <ExportButtons
-                markdown={screenerToMarkdown(result)}
-                filename={`screener-${result.criteria.industry || 'broad'}`}
-              />
+              <div className="flex items-center gap-2">
+                <ExportButtons
+                  markdown={screenerToMarkdown(result)}
+                  filename={`screener-${result.criteria.industry || 'broad'}`}
+                />
+                <button
+                  onClick={handleCopyLink}
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-gray-400 hover:text-emerald-300 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+                  title="複製可分享的連結"
+                >
+                  <Link2 className="w-3 h-3" />
+                  {shareCopied ? '已複製連結' : '複製連結'}
+                </button>
+              </div>
             </div>
             <p className="text-sm text-gray-300 leading-relaxed">{result.framework_summary}</p>
           </div>

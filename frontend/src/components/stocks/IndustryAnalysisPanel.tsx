@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Search, Loader2, TrendingUp, AlertCircle, Eye, Layers, ArrowRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search, Loader2, TrendingUp, AlertCircle, Eye, Layers, ArrowRight, Link2 } from 'lucide-react';
 import { analyzeIndustry, IndustryAnalysisResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { industryToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
 import { AnalysisSkeleton } from './AnalysisSkeleton';
+import { copyShareUrl, writeStocksHash } from './stocksUrlState';
 
 const PRESET_INDUSTRIES = [
   'AI 基礎設施',
@@ -20,24 +21,30 @@ const PRESET_INDUSTRIES = [
 
 interface IndustryAnalysisPanelProps {
   onDrillDownToScreener?: (industry: string) => void;
+  pendingQuery?: { industry: string; region?: string; horizon?: number } | null;
+  onPendingConsumed?: () => void;
 }
 
-export function IndustryAnalysisPanel({ onDrillDownToScreener }: IndustryAnalysisPanelProps = {}) {
+export function IndustryAnalysisPanel({
+  onDrillDownToScreener,
+  pendingQuery,
+  onPendingConsumed,
+}: IndustryAnalysisPanelProps = {}) {
   const [industry, setIndustry] = useState('');
   const [region, setRegion] = useState('台股 / 美股');
   const [horizon, setHorizon] = useState(3);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IndustryAnalysisResult | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const { history, save, remove, clear, updateNote } = useAnalysisHistory<IndustryAnalysisResult>({
     key: 'stock_history_industry',
     makeLabel: (r) => `${r.industry} · ${r.region} · ${r.horizon_years}年`,
   });
 
-  const handleAnalyze = async (preset?: string) => {
-    const target = (preset || industry).trim();
-    if (!target) {
+  const runAnalysis = async (target: string, targetRegion: string, targetHorizon: number) => {
+    if (!target.trim()) {
       setError('請輸入產業名稱');
       return;
     }
@@ -47,16 +54,47 @@ export function IndustryAnalysisPanel({ onDrillDownToScreener }: IndustryAnalysi
     try {
       const { result: r } = await analyzeIndustry({
         industry: target,
-        region,
-        horizon_years: horizon,
+        region: targetRegion,
+        horizon_years: targetHorizon,
       });
       setResult(r);
       save(r);
-      if (preset) setIndustry(preset);
+      writeStocksHash('industry', { industry: r.industry, region: r.region, horizon: r.horizon_years });
     } catch (err) {
       setError(err instanceof Error ? err.message : '分析失敗');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAnalyze = async (preset?: string) => {
+    if (preset) setIndustry(preset);
+    await runAnalysis((preset || industry).trim(), region, horizon);
+  };
+
+  useEffect(() => {
+    if (pendingQuery && pendingQuery.industry) {
+      const r = pendingQuery.region || region;
+      const h = pendingQuery.horizon || horizon;
+      setIndustry(pendingQuery.industry);
+      if (pendingQuery.region) setRegion(pendingQuery.region);
+      if (pendingQuery.horizon) setHorizon(pendingQuery.horizon);
+      runAnalysis(pendingQuery.industry, r, h);
+      onPendingConsumed?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingQuery]);
+
+  const handleCopyLink = async () => {
+    if (!result) return;
+    const ok = await copyShareUrl('industry', {
+      industry: result.industry,
+      region: result.region,
+      horizon: result.horizon_years,
+    });
+    if (ok) {
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 1500);
     }
   };
 
@@ -167,10 +205,20 @@ export function IndustryAnalysisPanel({ onDrillDownToScreener }: IndustryAnalysi
                   {result.region} · 未來 {result.horizon_years} 年
                 </div>
               </div>
-              <ExportButtons
-                markdown={industryToMarkdown(result)}
-                filename={`industry-${result.industry}`}
-              />
+              <div className="flex items-center gap-2">
+                <ExportButtons
+                  markdown={industryToMarkdown(result)}
+                  filename={`industry-${result.industry}`}
+                />
+                <button
+                  onClick={handleCopyLink}
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-gray-400 hover:text-indigo-300 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+                  title="複製可分享的連結（hash 帶查詢條件）"
+                >
+                  <Link2 className="w-3 h-3" />
+                  {shareCopied ? '已複製連結' : '複製連結'}
+                </button>
+              </div>
             </div>
             <p className="text-sm text-gray-300 leading-relaxed">{result.thesis}</p>
           </div>

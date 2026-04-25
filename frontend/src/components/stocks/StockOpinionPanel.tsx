@@ -8,6 +8,8 @@ import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
 import { useWatchlist } from './useWatchlist';
 import { AnalysisSkeleton } from './AnalysisSkeleton';
+import { copyShareUrl, writeStocksHash } from './stocksUrlState';
+import { Link2 } from 'lucide-react';
 
 const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
   strong: { text: '強', color: 'bg-emerald-700/30 text-emerald-300 border-emerald-700' },
@@ -17,10 +19,17 @@ const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
 
 interface StockOpinionPanelProps {
   pendingCompany?: string | null;
+  pendingTicker?: string | null;
+  pendingRegion?: string | null;
   onPendingConsumed?: () => void;
 }
 
-export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOpinionPanelProps = {}) {
+export function StockOpinionPanel({
+  pendingCompany,
+  pendingTicker,
+  pendingRegion,
+  onPendingConsumed,
+}: StockOpinionPanelProps = {}) {
   const [company, setCompany] = useState('');
   const [ticker, setTicker] = useState('');
   const [region, setRegion] = useState('台股 / 美股');
@@ -39,6 +48,20 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
   const [peerLoading, setPeerLoading] = useState(false);
   const [peerError, setPeerError] = useState<string | null>(null);
   const [peerResult, setPeerResult] = useState<PeerComparisonResult | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const handleCopyLink = async () => {
+    if (!result) return;
+    const ok = await copyShareUrl('opinion', {
+      company: result.company,
+      ticker: result.ticker || undefined,
+      region: result.region,
+    });
+    if (ok) {
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 1500);
+    }
+  };
 
   const handleComparePeers = async () => {
     if (!result) return;
@@ -77,6 +100,11 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
       });
       setResult(r);
       save(r);
+      writeStocksHash('opinion', {
+        company: r.company,
+        ticker: r.ticker || undefined,
+        region: r.region,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : '分析失敗');
     } finally {
@@ -88,13 +116,16 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
 
   useEffect(() => {
     if (pendingCompany) {
+      const t = pendingTicker || '';
+      const reg = pendingRegion || region;
       setCompany(pendingCompany);
-      setTicker('');
-      runAnalysis(pendingCompany, '', region);
+      setTicker(t);
+      if (pendingRegion) setRegion(pendingRegion);
+      runAnalysis(pendingCompany, t, reg);
       onPendingConsumed?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingCompany]);
+  }, [pendingCompany, pendingTicker, pendingRegion]);
 
   return (
     <div className="space-y-4">
@@ -206,6 +237,14 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
                   markdown={opinionToMarkdown(result)}
                   filename={`opinion-${result.company}`}
                 />
+                <button
+                  onClick={handleCopyLink}
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-gray-400 hover:text-purple-300 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
+                  title="複製可分享的連結"
+                >
+                  <Link2 className="w-3 h-3" />
+                  {shareCopied ? '已複製連結' : '複製連結'}
+                </button>
               </div>
             </div>
             <h4 className="text-xs font-semibold text-gray-400 mb-1">商業模式</h4>
