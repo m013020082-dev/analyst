@@ -330,20 +330,53 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
                 <div>
                   <div className="text-[11px] text-gray-500 mb-1.5">同業（{peerResult.peers.length}）</div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {peerResult.peers.map((p, i) => (
-                      <div key={i} className="bg-gray-800/60 border border-gray-700 rounded p-2.5">
-                        <div className="flex items-baseline gap-2 mb-1">
-                          <span className="text-sm font-semibold text-fuchsia-300">{p.name}</span>
-                          {p.ticker && <span className="font-mono text-[10px] text-gray-500">{p.ticker}</span>}
+                    {peerResult.peers.map((p, i) => {
+                      const peerInWatchlist = hasInWatchlist(p.ticker || '', p.name);
+                      return (
+                        <div key={i} className="bg-gray-800/60 border border-gray-700 rounded p-2.5">
+                          <div className="flex items-baseline gap-2 mb-1 flex-wrap">
+                            <span className="text-sm font-semibold text-fuchsia-300">{p.name}</span>
+                            {p.ticker && <span className="font-mono text-[10px] text-gray-500">{p.ticker}</span>}
+                            <div className="ml-auto flex items-center gap-1">
+                              <button
+                                onClick={() =>
+                                  addToWatchlist({
+                                    ticker: p.ticker || '',
+                                    company: p.name,
+                                    source: 'opinion',
+                                  })
+                                }
+                                disabled={peerInWatchlist}
+                                title={peerInWatchlist ? '已在自選股' : '加入自選股'}
+                                className={clsx(
+                                  'p-1 rounded transition-colors',
+                                  peerInWatchlist
+                                    ? 'text-yellow-400 cursor-default'
+                                    : 'text-gray-500 hover:text-yellow-300 hover:bg-yellow-900/20'
+                                )}
+                              >
+                                <Star className={clsx('w-3 h-3', peerInWatchlist && 'fill-current')} />
+                              </button>
+                              <button
+                                onClick={() => runAnalysis(p.name, p.ticker || '', region)}
+                                disabled={loading}
+                                title="改分析這家為主體"
+                                className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-fuchsia-300 hover:text-fuchsia-200 bg-fuchsia-900/20 hover:bg-fuchsia-900/40 rounded border border-fuchsia-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                              >
+                                <Brain className="w-3 h-3" />
+                                改分析這家
+                              </button>
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-gray-300 mb-1">
+                            <span className="text-emerald-400">可比：</span>{p.similarity}
+                          </div>
+                          <div className="text-[11px] text-gray-300">
+                            <span className="text-amber-400">差異：</span>{p.differentiation}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-gray-300 mb-1">
-                          <span className="text-emerald-400">可比：</span>{p.similarity}
-                        </div>
-                        <div className="text-[11px] text-gray-300">
-                          <span className="text-amber-400">差異：</span>{p.differentiation}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
