@@ -3,6 +3,8 @@ import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, Al
 import { getBacktestPlan, BacktestPlanResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { backtestToMarkdown } from './exportUtils';
+import { useAnalysisHistory } from './useAnalysisHistory';
+import { HistoryDropdown } from './HistoryDropdown';
 
 const PRESET_STRATEGIES = [
   '營收月增率連續 3 個月 > 20% 且本益比 < 歷史 30 分位 → 進場',
@@ -18,6 +20,11 @@ export function BacktestPlanPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BacktestPlanResult | null>(null);
+
+  const { history, save, remove, clear } = useAnalysisHistory<BacktestPlanResult>({
+    key: 'stock_history_backtest',
+    makeLabel: (r) => `${r.strategy.slice(0, 30)}${r.strategy.length > 30 ? '…' : ''} · ${r.market}`,
+  });
 
   const handleAnalyze = async (preset?: string) => {
     const target = (preset || strategy).trim();
@@ -35,6 +42,7 @@ export function BacktestPlanPanel() {
         period,
       });
       setResult(r);
+      save(r);
       if (preset) setStrategy(preset);
     } catch (err) {
       setError(err instanceof Error ? err.message : '失敗');
@@ -51,10 +59,25 @@ export function BacktestPlanPanel() {
       </div>
 
       <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-        <h2 className="text-sm font-semibold text-gray-200 mb-3 flex items-center gap-2">
-          <LineChart className="w-4 h-4 text-blue-400" />
-          策略回測框架
-        </h2>
+        <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
+          <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
+            <LineChart className="w-4 h-4 text-blue-400" />
+            策略回測框架
+          </h2>
+          <HistoryDropdown
+            history={history}
+            onRestore={(e) => {
+              setStrategy(e.result.strategy);
+              setMarket(e.result.market);
+              setPeriod(e.result.period);
+              setResult(e.result);
+              setError(null);
+            }}
+            onRemove={remove}
+            onClear={clear}
+            accentClass="text-blue-400"
+          />
+        </div>
 
         <div className="space-y-3">
           <div>

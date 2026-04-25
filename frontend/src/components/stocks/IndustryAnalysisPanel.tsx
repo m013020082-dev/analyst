@@ -3,6 +3,8 @@ import { Search, Loader2, TrendingUp, AlertCircle, Eye, Layers } from 'lucide-re
 import { analyzeIndustry, IndustryAnalysisResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { industryToMarkdown } from './exportUtils';
+import { useAnalysisHistory } from './useAnalysisHistory';
+import { HistoryDropdown } from './HistoryDropdown';
 
 const PRESET_INDUSTRIES = [
   'AI 基礎設施',
@@ -23,6 +25,11 @@ export function IndustryAnalysisPanel() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IndustryAnalysisResult | null>(null);
 
+  const { history, save, remove, clear } = useAnalysisHistory<IndustryAnalysisResult>({
+    key: 'stock_history_industry',
+    makeLabel: (r) => `${r.industry} · ${r.region} · ${r.horizon_years}年`,
+  });
+
   const handleAnalyze = async (preset?: string) => {
     const target = (preset || industry).trim();
     if (!target) {
@@ -39,6 +46,7 @@ export function IndustryAnalysisPanel() {
         horizon_years: horizon,
       });
       setResult(r);
+      save(r);
       if (preset) setIndustry(preset);
     } catch (err) {
       setError(err instanceof Error ? err.message : '分析失敗');
@@ -50,10 +58,25 @@ export function IndustryAnalysisPanel() {
   return (
     <div className="space-y-4">
       <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-        <h2 className="text-sm font-semibold text-gray-200 mb-3 flex items-center gap-2">
-          <TrendingUp className="w-4 h-4 text-indigo-400" />
-          產業趨勢分析
-        </h2>
+        <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
+          <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-indigo-400" />
+            產業趨勢分析
+          </h2>
+          <HistoryDropdown
+            history={history}
+            onRestore={(e) => {
+              setIndustry(e.result.industry);
+              setRegion(e.result.region);
+              setHorizon(e.result.horizon_years);
+              setResult(e.result);
+              setError(null);
+            }}
+            onRemove={remove}
+            onClear={clear}
+            accentClass="text-indigo-400"
+          />
+        </div>
 
         <div className="space-y-3">
           <div>

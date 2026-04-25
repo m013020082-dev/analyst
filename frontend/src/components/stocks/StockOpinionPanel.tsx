@@ -4,6 +4,8 @@ import clsx from 'clsx';
 import { getStockOpinion, StockOpinionResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { opinionToMarkdown } from './exportUtils';
+import { useAnalysisHistory } from './useAnalysisHistory';
+import { HistoryDropdown } from './HistoryDropdown';
 
 const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
   strong: { text: '強', color: 'bg-emerald-700/30 text-emerald-300 border-emerald-700' },
@@ -24,6 +26,11 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<StockOpinionResult | null>(null);
 
+  const { history, save, remove, clear } = useAnalysisHistory<StockOpinionResult>({
+    key: 'stock_history_opinion',
+    makeLabel: (r) => `${r.company}${r.ticker ? ` (${r.ticker})` : ''} · ${r.region}`,
+  });
+
   const runAnalysis = async (targetCompany: string, targetTicker: string, targetRegion: string) => {
     if (!targetCompany.trim()) {
       setError('請輸入公司名稱');
@@ -39,6 +46,7 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
         region: targetRegion,
       });
       setResult(r);
+      save(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : '分析失敗');
     } finally {
@@ -66,10 +74,25 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
       </div>
 
       <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-        <h2 className="text-sm font-semibold text-gray-200 mb-3 flex items-center gap-2">
-          <Brain className="w-4 h-4 text-purple-400" />
-          個股分析觀點
-        </h2>
+        <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
+          <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
+            <Brain className="w-4 h-4 text-purple-400" />
+            個股分析觀點
+          </h2>
+          <HistoryDropdown
+            history={history}
+            onRestore={(e) => {
+              setCompany(e.result.company);
+              setTicker(e.result.ticker || '');
+              setRegion(e.result.region);
+              setResult(e.result);
+              setError(null);
+            }}
+            onRemove={remove}
+            onClear={clear}
+            accentClass="text-purple-400"
+          />
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>

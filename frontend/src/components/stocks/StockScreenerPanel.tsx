@@ -3,6 +3,8 @@ import { Filter, Loader2, ListChecks, AlertOctagon, ArrowRight } from 'lucide-re
 import { screenStocks, ScreenerResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { screenerToMarkdown } from './exportUtils';
+import { useAnalysisHistory } from './useAnalysisHistory';
+import { HistoryDropdown } from './HistoryDropdown';
 
 interface StockScreenerPanelProps {
   onDrillDownToOpinion?: (company: string) => void;
@@ -35,6 +37,12 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScreenerResult | null>(null);
 
+  const { history, save, remove, clear } = useAnalysisHistory<ScreenerResult>({
+    key: 'stock_history_screener',
+    makeLabel: (r) =>
+      `${r.criteria.industry || '廣泛'} · ${r.criteria.region} · ${r.criteria.market_cap}/${r.criteria.growth_profile}`,
+  });
+
   const handleScreen = async () => {
     setError(null);
     setLoading(true);
@@ -48,6 +56,7 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
         notes: notes.trim() || undefined,
       });
       setResult(r);
+      save(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : '篩選失敗');
     } finally {
@@ -58,10 +67,28 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
   return (
     <div className="space-y-4">
       <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-        <h2 className="text-sm font-semibold text-gray-200 mb-3 flex items-center gap-2">
-          <Filter className="w-4 h-4 text-emerald-400" />
-          研究候選名單框架
-        </h2>
+        <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
+          <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
+            <Filter className="w-4 h-4 text-emerald-400" />
+            研究候選名單框架
+          </h2>
+          <HistoryDropdown
+            history={history}
+            onRestore={(e) => {
+              const c = e.result.criteria;
+              setIndustry(c.industry || '');
+              setRegion(c.region || '台股 / 美股');
+              setMarketCap((c.market_cap as MarketCap) || 'any');
+              setGrowthProfile((c.growth_profile as GrowthProfile) || 'any');
+              setNotes(c.notes || '');
+              setResult(e.result);
+              setError(null);
+            }}
+            onRemove={remove}
+            onClear={clear}
+            accentClass="text-emerald-400"
+          />
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
