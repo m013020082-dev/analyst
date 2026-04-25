@@ -107,6 +107,29 @@ c5d7f8c fix(stocks): Screener URL hash 還原完整 criteria
 - **不動 Threads 程式**：嚴格守住 scope；連 `App.tsx` 的頂層 tab 都沒改，Threads workbench 仍然可以運作
 - **不增加依賴**：所有圖表用純 SVG，所有持久化用 `localStorage`，所有 AI 透過既有的 MiniMax SDK 路徑
 
+## 啟動方式
+
+獨立股票工具（不需 Google 登入）：
+
+```bash
+# 後端
+cd backend
+npm install
+npm run dev   # http://localhost:3001
+
+# 前端（另一個 terminal）
+cd frontend
+npm install
+npm run dev
+```
+
+開瀏覽器：
+
+- **`http://localhost:5173/stocks.html`** — 獨立股票工具入口（推薦）
+- `http://localhost:5173/` — Threads 主介面（需 Google 登入；股票工具仍是其中一個 sub-tab）
+
+Production build：`npm run build` 會同時產出 `dist/index.html` 與 `dist/stocks.html` 兩個 entry。
+
 ## 關鍵檔案
 
 ```

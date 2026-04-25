@@ -89,10 +89,10 @@ export function StocksOnboarding({ onTryIndustry, onTryOpinion, onTryIndicators,
         <X className="w-4 h-4" />
       </button>
 
-      <div className="flex items-center gap-2 mb-3 pr-8">
-        <Sparkles className="w-4 h-4 text-indigo-300" />
-        <h2 className="text-sm font-semibold text-gray-200">研究輔助 · 三種使用方式</h2>
-        <span className="text-xs text-gray-500">點擊任一卡片立即試用</span>
+      <div className="flex items-center gap-2 mb-3 pr-8 flex-wrap">
+        <Sparkles className="w-4 h-4 text-indigo-300 flex-shrink-0" />
+        <h2 className="text-sm font-semibold text-gray-200 whitespace-nowrap">研究輔助 · 三種使用方式</h2>
+        <span className="text-xs text-gray-500 hidden sm:inline">點擊任一卡片立即試用</span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
