@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { TrendingUp, Brain, Star, LineChart, ChevronDown, ChevronUp, Activity } from 'lucide-react';
+import { TrendingUp, Brain, Star, LineChart, ChevronDown, ChevronUp, Activity, Clock, ArrowRight } from 'lucide-react';
 import clsx from 'clsx';
 import { StockSubtab } from './stocksUrlState';
 
@@ -42,6 +42,52 @@ function readAllCounts(): Counts {
   };
 }
 
+interface MostRecent {
+  tab: StockSubtab;
+  timestamp: number;
+  label: string;
+  type: string;
+  accentClass: string;
+}
+
+function readMostRecent(): MostRecent | null {
+  const sources: { tab: StockSubtab; key: string; type: string; accentClass: string; tsField: 'timestamp' | 'addedAt'; labelField: 'label' | string }[] = [
+    { tab: 'industry', key: 'stock_history_industry', type: '產業趨勢', accentClass: 'text-indigo-300', tsField: 'timestamp', labelField: 'label' },
+    { tab: 'screener', key: 'stock_history_screener', type: '研究候選', accentClass: 'text-emerald-300', tsField: 'timestamp', labelField: 'label' },
+    { tab: 'opinion', key: 'stock_history_opinion', type: '個股觀點', accentClass: 'text-purple-300', tsField: 'timestamp', labelField: 'label' },
+    { tab: 'backtest', key: 'stock_history_backtest', type: '回測計畫', accentClass: 'text-blue-300', tsField: 'timestamp', labelField: 'label' },
+    { tab: 'watchlist', key: 'stock_watchlist', type: '自選股', accentClass: 'text-yellow-300', tsField: 'addedAt', labelField: 'company' },
+  ];
+
+  let best: MostRecent | null = null;
+  for (const s of sources) {
+    try {
+      const raw = localStorage.getItem(s.key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) continue;
+      const head = parsed[0];
+      const ts = typeof head[s.tsField] === 'number' ? head[s.tsField] : 0;
+      const lbl = typeof head[s.labelField] === 'string' ? head[s.labelField] : '';
+      if (!ts || !lbl) continue;
+      if (!best || ts > best.timestamp) {
+        best = { tab: s.tab, timestamp: ts, label: lbl, type: s.type, accentClass: s.accentClass };
+      }
+    } catch {
+      /* skip */
+    }
+  }
+  return best;
+}
+
+function relativeTime(ts: number): string {
+  const diff = Math.floor((Date.now() - ts) / 1000);
+  if (diff < 60) return '剛剛';
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分鐘前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小時前`;
+  return `${Math.floor(diff / 86400)} 天前`;
+}
+
 function readOpen(): boolean {
   try {
     return localStorage.getItem(OPEN_KEY) === '1';
@@ -64,11 +110,15 @@ interface Props {
 
 export function StocksDashboard({ onJump }: Props) {
   const [counts, setCounts] = useState<Counts>(() => readAllCounts());
+  const [recent, setRecent] = useState<MostRecent | null>(() => readMostRecent());
   const [open, setOpen] = useState<boolean>(() => readOpen());
 
   // Refresh counts when localStorage changes (cross-tab) and on focus
   useEffect(() => {
-    const refresh = () => setCounts(readAllCounts());
+    const refresh = () => {
+      setCounts(readAllCounts());
+      setRecent(readMostRecent());
+    };
     const onStorage = (e: StorageEvent) => {
       if (e.key && (COUNT_KEYS as readonly string[]).includes(e.key)) refresh();
     };
@@ -110,29 +160,47 @@ export function StocksDashboard({ onJump }: Props) {
       </button>
 
       {open && (
-        <div className="px-3 pb-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 border-t border-gray-800 pt-3">
-          {cards.map((c) => {
-            const Icon = c.icon;
-            const disabled = c.count === 0;
-            return (
-              <button
-                key={c.id}
-                onClick={() => !disabled && onJump(c.id)}
-                disabled={disabled}
-                className={clsx(
-                  'bg-gray-900 border rounded-lg p-3 transition-colors text-left',
-                  disabled ? 'opacity-40 cursor-not-allowed border-gray-800' : c.color
-                )}
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <Icon className="w-3.5 h-3.5" />
-                  <span className="text-[11px] text-gray-400">{c.label}</span>
-                </div>
-                <div className="text-2xl font-bold tabular-nums">{c.count}</div>
-              </button>
-            );
-          })}
-        </div>
+        <>
+          <div className="px-3 pt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 border-t border-gray-800">
+            {cards.map((c) => {
+              const Icon = c.icon;
+              const disabled = c.count === 0;
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => !disabled && onJump(c.id)}
+                  disabled={disabled}
+                  className={clsx(
+                    'bg-gray-900 border rounded-lg p-3 transition-colors text-left',
+                    disabled ? 'opacity-40 cursor-not-allowed border-gray-800' : c.color
+                  )}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <Icon className="w-3.5 h-3.5" />
+                    <span className="text-[11px] text-gray-400">{c.label}</span>
+                  </div>
+                  <div className="text-2xl font-bold tabular-nums">{c.count}</div>
+                </button>
+              );
+            })}
+          </div>
+          {recent && (
+            <button
+              onClick={() => onJump(recent.tab)}
+              className="w-full px-3 py-2 mt-2 mx-3 mb-3 flex items-center gap-2 text-xs text-gray-400 hover:text-gray-200 bg-gray-800/40 hover:bg-gray-800 rounded transition-colors"
+              style={{ width: 'calc(100% - 1.5rem)' }}
+            >
+              <Clock className="w-3 h-3 flex-shrink-0" />
+              <span className="text-gray-500">最近：</span>
+              <span className={clsx('font-medium truncate', recent.accentClass)}>
+                {recent.type} · {recent.label}
+              </span>
+              <span className="text-gray-500 flex-shrink-0">· {relativeTime(recent.timestamp)}</span>
+              <ArrowRight className="w-3 h-3 ml-auto flex-shrink-0 opacity-60" />
+            </button>
+          )}
+          {!recent && <div className="pb-3" />}
+        </>
       )}
     </div>
   );
