@@ -9,6 +9,7 @@ import { StockOpinionPanel } from './StockOpinionPanel';
 import { BacktestPlanPanel } from './BacktestPlanPanel';
 import { TechnicalIndicatorsPanel } from './TechnicalIndicatorsPanel';
 import { WatchlistPanel } from './WatchlistPanel';
+import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 
 type SubTab = StockSubtab;
 
@@ -80,6 +81,7 @@ export function StocksTab() {
   } | null>(null);
   const [pendingIndustryQuery, setPendingIndustryQuery] = useState<{ industry: string; region?: string; horizon?: number } | null>(null);
   const [pendingBacktestQuery, setPendingBacktestQuery] = useState<{ strategy: string; market?: string; period?: string } | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !isOnboarded());
 
   // Read hash on mount: route to subtab + populate pending state
   useEffect(() => {
@@ -152,6 +154,31 @@ export function StocksTab() {
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex-shrink-0 px-4 pt-4">
         <StockDisclaimerBanner />
+
+        {showOnboarding && (
+          <StocksOnboarding
+            onTryIndustry={() => {
+              setShowOnboarding(false);
+              setSubTab('industry');
+              setPendingIndustryQuery({ industry: 'AI 基礎設施', region: '台股 / 美股', horizon: 3 });
+            }}
+            onTryOpinion={() => {
+              setShowOnboarding(false);
+              setAdvancedMode(true);
+              setSubTab('opinion');
+              setPendingOpinionCompany('台積電');
+              setPendingOpinionTicker('tsm.us');
+              setPendingOpinionRegion('美股');
+            }}
+            onTryIndicators={() => {
+              setShowOnboarding(false);
+              setAdvancedMode(true);
+              setSubTab('indicators');
+              setPendingIndicatorTicker('aapl.us');
+            }}
+            onSkip={() => setShowOnboarding(false)}
+          />
+        )}
 
         <div className="mt-4 flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-1 p-1 bg-gray-800 rounded-lg overflow-x-auto max-w-full">
