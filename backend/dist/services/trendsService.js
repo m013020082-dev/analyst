@@ -4,8 +4,7 @@
  * Fallback：用 MiniMax 根據品牌設定生成話題
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.generateTopicsWithAI = generateTopicsWithAI;
-exports.fetchTrendingTopics = fetchTrendingTopics;
+exports.fetchTrendingTopics = exports.generateTopicsWithAI = void 0;
 const antiSpamService_1 = require("./antiSpamService");
 const MINIMAX_BASE_URL = 'https://api.minimax.chat/v1';
 /** 解析 Google Trends RSS XML */
@@ -88,6 +87,7 @@ async function generateTopicsWithAI(brandInfo, count = 8) {
         return getDefaultTopics();
     }
 }
+exports.generateTopicsWithAI = generateTopicsWithAI;
 function getDefaultTopics() {
     return [
         { title: 'AI 工具應用', description: 'ChatGPT、Claude 等 AI 工具在日常工作的應用', source: 'ai_generated', trend_score: 90 },
@@ -124,3 +124,4 @@ async function fetchTrendingTopics(brandInfo) {
         return ai;
     }
 }
+exports.fetchTrendingTopics = fetchTrendingTopics;

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.searchPosts = searchPosts;
+exports.searchPosts = void 0;
 const types_1 = require("../types");
 const client_1 = require("../db/client");
 const uuid_1 = require("uuid");
@@ -159,6 +159,7 @@ async function searchPosts(params) {
     console.log(`[Search] DB 累積共 ${posts.length} 篇（含篩選，模式: ${isFuzzy ? '模糊' : '精準'}）`);
     return { posts, expandedKeywords };
 }
+exports.searchPosts = searchPosts;
 // 台灣地區 fallback mock 資料
 const TW_POST_TEMPLATES = [
     '最近在研究 {kw}，發現台灣這塊市場其實很有潛力，大家有沒有相關經驗可以分享？',

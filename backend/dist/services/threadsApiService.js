@@ -5,15 +5,7 @@
  * 文件: https://developers.facebook.com/docs/threads
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.shortcodeToMediaId = shortcodeToMediaId;
-exports.extractShortcodeFromUrl = extractShortcodeFromUrl;
-exports.getOAuthUrl = getOAuthUrl;
-exports.exchangeCodeForToken = exchangeCodeForToken;
-exports.verifyAndSaveManualToken = verifyAndSaveManualToken;
-exports.getActiveApiAccount = getActiveApiAccount;
-exports.saveApiAccount = saveApiAccount;
-exports.replyViaApi = replyViaApi;
-exports.publishViaApi = publishViaApi;
+exports.publishViaApi = exports.replyViaApi = exports.saveApiAccount = exports.getActiveApiAccount = exports.verifyAndSaveManualToken = exports.exchangeCodeForToken = exports.getOAuthUrl = exports.extractShortcodeFromUrl = exports.shortcodeToMediaId = void 0;
 const client_1 = require("../db/client");
 const uuid_1 = require("uuid");
 const threadsAuth_1 = require("./threadsAuth");
@@ -33,11 +25,13 @@ function shortcodeToMediaId(shortcode) {
     }
     return id.toString();
 }
+exports.shortcodeToMediaId = shortcodeToMediaId;
 function extractShortcodeFromUrl(postUrl) {
     // https://www.threads.com/@username/post/SHORTCODE
     const match = postUrl.match(/\/post\/([A-Za-z0-9_-]+)/);
     return match ? match[1] : null;
 }
+exports.extractShortcodeFromUrl = extractShortcodeFromUrl;
 // ─── OAuth ───────────────────────────────────────────────────────────────────
 function getOAuthUrl() {
     const appId = process.env.THREADS_APP_ID;
@@ -52,6 +46,7 @@ function getOAuthUrl() {
     });
     return `${OAUTH_URL}?${params}`;
 }
+exports.getOAuthUrl = getOAuthUrl;
 async function exchangeCodeForToken(code) {
     const appId = process.env.THREADS_APP_ID;
     const appSecret = process.env.THREADS_APP_SECRET;
@@ -86,6 +81,7 @@ async function exchangeCodeForToken(code) {
     const username = meData.username || '';
     return { userId, username, accessToken, expiresAt };
 }
+exports.exchangeCodeForToken = exchangeCodeForToken;
 // ─── Manual Token ────────────────────────────────────────────────────────────
 async function verifyAndSaveManualToken(accessToken) {
     const appId = process.env.THREADS_APP_ID || '';
@@ -105,11 +101,13 @@ async function verifyAndSaveManualToken(accessToken) {
     await saveApiAccount({ userId, username, accessToken, expiresAt });
     return { userId, username };
 }
+exports.verifyAndSaveManualToken = verifyAndSaveManualToken;
 // ─── Account helpers ─────────────────────────────────────────────────────────
 async function getActiveApiAccount() {
     const res = await (0, client_1.query)('SELECT * FROM publisher_accounts WHERE is_active = true LIMIT 1');
     return res.rows[0] || null;
 }
+exports.getActiveApiAccount = getActiveApiAccount;
 async function saveApiAccount(params) {
     // Deactivate all, then upsert by threads_user_id
     await (0, client_1.query)('UPDATE publisher_accounts SET is_active = false');
@@ -125,6 +123,7 @@ async function saveApiAccount(params) {
        VALUES ($1,$2,$3,$4,$5,$6,true)`, [(0, uuid_1.v4)(), params.workspaceId || null, params.userId, params.username, params.accessToken, params.expiresAt]);
     }
 }
+exports.saveApiAccount = saveApiAccount;
 // ─── Resolve Threads Media ID via Playwright ─────────────────────────────────
 async function resolveMediaIdViaPlaywright(postUrl) {
     console.log(`[ThreadsAPI] 用 Playwright 取得 media ID: ${postUrl}`);
@@ -242,6 +241,7 @@ async function replyViaApi(postUrl, replyText) {
         return { success: false, error: err.message };
     }
 }
+exports.replyViaApi = replyViaApi;
 // ─── Publish Post ─────────────────────────────────────────────────────────────
 async function publishViaApi(text) {
     const acc = await getActiveApiAccount();
@@ -280,3 +280,4 @@ async function publishViaApi(text) {
         return { success: false, error: err.message };
     }
 }
+exports.publishViaApi = publishViaApi;

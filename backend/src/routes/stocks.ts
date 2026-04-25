@@ -106,6 +106,81 @@ router.post('/backtest-plan', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/stocks/fetch-prices?ticker=X&days=N
+// 代理 stooq.com 抓歷史日線 CSV，回傳簡化為 "date,close" 的 CSV 字串
+router.get('/fetch-prices', async (req: Request, res: Response) => {
+  try {
+    const tickerRaw = String(req.query.ticker || '').trim();
+    const days = Math.max(30, Math.min(2000, Number(req.query.days) || 365));
+    if (!tickerRaw) {
+      return res.status(400).json({ error: 'ticker 為必填欄位' });
+    }
+    // 自動推斷市場代碼
+    const lower = tickerRaw.toLowerCase();
+    let symbol = lower;
+    if (!lower.includes('.')) {
+      if (/^\d{4,6}$/.test(lower)) symbol = `${lower}.tw`;
+      else symbol = `${lower}.us`;
+    }
+    const end = new Date();
+    const start = new Date(end.getTime() - days * 86400_000);
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const url = `https://stooq.com/q/d/l/?s=${encodeURIComponent(symbol)}&i=d&d1=${fmt(start)}&d2=${fmt(end)}`;
+
+    const upstream = await fetch(url);
+    if (!upstream.ok) {
+      return res
+        .status(502)
+        .json({ error: `Stooq 回應錯誤 (${upstream.status})，請確認 ticker 格式（例：aapl.us、2330.tw）` });
+    }
+    const raw = await upstream.text();
+    const trimmed = raw.trim();
+    if (!trimmed || /^no data/i.test(trimmed) || trimmed.toLowerCase().includes('<html')) {
+      return res
+        .status(404)
+        .json({ error: `找不到 ${symbol} 的歷史資料，請確認代碼或市場後綴（.us/.tw/.hk/...）` });
+    }
+
+    const lines = trimmed.split(/\r?\n/);
+    const header = (lines[0] || '').toLowerCase();
+    if (!header.includes('date') || !header.includes('close')) {
+      return res.status(502).json({ error: 'Stooq 回應格式異常，請稍後再試' });
+    }
+    const cols = header.split(',');
+    const dateIdx = cols.indexOf('date');
+    const closeIdx = cols.indexOf('close');
+    if (dateIdx < 0 || closeIdx < 0) {
+      return res.status(502).json({ error: 'Stooq 欄位缺漏' });
+    }
+    const out: string[] = ['date,close'];
+    for (let i = 1; i < lines.length; i++) {
+      const parts = lines[i].split(',');
+      if (parts.length <= Math.max(dateIdx, closeIdx)) continue;
+      const date = parts[dateIdx];
+      const close = parts[closeIdx];
+      if (!date || !close || close === 'N/D') continue;
+      out.push(`${date},${close}`);
+    }
+    if (out.length < 31) {
+      return res
+        .status(404)
+        .json({ error: `${symbol} 取得的資料筆數過少（${out.length - 1} 筆），無法計算技術指標` });
+    }
+    res.json({
+      success: true,
+      ticker: tickerRaw,
+      symbol,
+      count: out.length - 1,
+      csv: out.join('\n'),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] fetch-prices error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
 // POST /api/stocks/indicators
 router.post('/indicators', (req: Request, res: Response) => {
   try {

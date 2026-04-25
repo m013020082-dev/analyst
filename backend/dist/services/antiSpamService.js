@@ -15,27 +15,15 @@ var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (
 }) : function(o, v) {
     o["default"] = v;
 });
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.checkAntiSpam = checkAntiSpam;
-exports.detectSimplifiedChinese = detectSimplifiedChinese;
-exports.convertToTraditional = convertToTraditional;
+exports.convertToTraditional = exports.detectSimplifiedChinese = exports.checkAntiSpam = void 0;
 function similarity(a, b) {
     const setA = new Set(a.toLowerCase().split(/\s+/));
     const setB = new Set(b.toLowerCase().split(/\s+/));
@@ -80,6 +68,7 @@ function checkAntiSpam(draft, history) {
         passed: warnings.length === 0,
     };
 }
+exports.checkAntiSpam = checkAntiSpam;
 // 常見簡體字對應表（鍵=簡體，值=繁體）
 const OpenCC = __importStar(require("opencc-js"));
 // 使用 opencc-js 做標準簡繁轉換（s2twp = 簡體 → 台灣正體）
@@ -94,6 +83,8 @@ function detectSimplifiedChinese(text) {
     }
     return { hasSimplified: found.length > 0, chars: found };
 }
+exports.detectSimplifiedChinese = detectSimplifiedChinese;
 function convertToTraditional(text) {
     return _converter(text);
 }
+exports.convertToTraditional = convertToTraditional;

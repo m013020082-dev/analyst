@@ -3,11 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.pool = void 0;
-exports.checkConnection = checkConnection;
-exports.query = query;
-exports.isMemoryMode = isMemoryMode;
-exports.ensureSchema = ensureSchema;
+exports.ensureSchema = exports.isMemoryMode = exports.query = exports.checkConnection = exports.pool = void 0;
 const pg_1 = require("pg");
 const dotenv_1 = __importDefault(require("dotenv"));
 const memoryStore_1 = require("./memoryStore");
@@ -29,6 +25,7 @@ async function checkConnection() {
         return false;
     }
 }
+exports.checkConnection = checkConnection;
 // Periodically retry DB connection when in memory mode
 setInterval(async () => {
     if (useMemory && process.env.DATABASE_URL) {
@@ -51,9 +48,11 @@ async function query(text, params) {
     const res = await exports.pool.query(text, params);
     return res;
 }
+exports.query = query;
 function isMemoryMode() {
     return useMemory;
 }
+exports.isMemoryMode = isMemoryMode;
 /**
  * 自動補齊 schema：確保所有程式碼依賴的欄位與索引存在
  * 使用 IF NOT EXISTS，多次執行安全
@@ -81,3 +80,4 @@ async function ensureSchema() {
     }
     console.log('[DB] Schema 自動補齊完成');
 }
+exports.ensureSchema = ensureSchema;

@@ -720,6 +720,22 @@ export async function getBacktestPlan(params: {
   return response.data;
 }
 
+export async function fetchPrices(ticker: string, days = 365): Promise<{
+  ticker: string;
+  symbol: string;
+  count: number;
+  csv: string;
+}> {
+  const response = await api.get<{
+    ticker: string;
+    symbol: string;
+    count: number;
+    csv: string;
+    success: boolean;
+  }>('/stocks/fetch-prices', { params: { ticker, days } });
+  return response.data;
+}
+
 export async function computeTechnicalIndicators(csv: string): Promise<{
   result: TechnicalIndicatorResult;
   disclaimer: string;

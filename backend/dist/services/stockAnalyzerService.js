@@ -16,11 +16,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STOCK_DISCLAIMER = void 0;
-exports.analyzeIndustry = analyzeIndustry;
-exports.buildScreenerFramework = buildScreenerFramework;
-exports.generateStockOpinion = generateStockOpinion;
-exports.generateBacktestPlan = generateBacktestPlan;
+exports.generateBacktestPlan = exports.generateStockOpinion = exports.buildScreenerFramework = exports.analyzeIndustry = exports.STOCK_DISCLAIMER = void 0;
 const sdk_1 = __importDefault(require("@anthropic-ai/sdk"));
 const antiSpamService_1 = require("./antiSpamService");
 const MINIMAX_API_KEY = process.env.MINIMAX_API_KEY || '';
@@ -130,6 +126,7 @@ async function analyzeIndustry(req) {
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
+exports.analyzeIndustry = analyzeIndustry;
 async function buildScreenerFramework(criteria) {
     const industry = (criteria.industry || '').trim() || '未指定（廣泛市場）';
     const region = criteria.region || '台股 / 美股';
@@ -183,6 +180,7 @@ candidates 請給 3 至 5 個類別。`;
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
+exports.buildScreenerFramework = buildScreenerFramework;
 async function generateStockOpinion(req) {
     const company = req.company.trim();
     if (!company) {
@@ -242,6 +240,7 @@ moat 請給 3 至 5 項。`;
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
+exports.generateStockOpinion = generateStockOpinion;
 async function generateBacktestPlan(req) {
     const strategy = req.strategy.trim();
     if (!strategy) {
@@ -302,3 +301,4 @@ common_biases 至少給 3 項。`;
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
+exports.generateBacktestPlan = generateBacktestPlan;

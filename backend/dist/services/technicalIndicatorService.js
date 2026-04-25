@@ -7,8 +7,7 @@
  * 提供這些是讓使用者學習指標如何計算與解讀，不代表使用就會獲利。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.parsePriceCSV = parsePriceCSV;
-exports.computeIndicators = computeIndicators;
+exports.computeIndicators = exports.parsePriceCSV = void 0;
 function parsePriceCSV(csv) {
     const lines = csv
         .split(/\r?\n/)
@@ -35,6 +34,7 @@ function parsePriceCSV(csv) {
     points.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     return points;
 }
+exports.parsePriceCSV = parsePriceCSV;
 function simpleMA(values, period) {
     const out = [];
     let sum = 0;
@@ -195,3 +195,4 @@ function computeIndicators(points) {
         observations: generateObservations(partial),
     };
 }
+exports.computeIndicators = computeIndicators;

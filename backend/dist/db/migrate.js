@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.runMigrations = runMigrations;
+exports.runMigrations = void 0;
 const client_1 = require("./client");
 const MIGRATIONS = [
     {
@@ -289,3 +289,4 @@ async function runMigrations() {
         }
     }
 }
+exports.runMigrations = runMigrations;

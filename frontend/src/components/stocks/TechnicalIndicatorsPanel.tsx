@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { BarChart3, Loader2, FileSpreadsheet, Eye, ChevronDown, ChevronUp } from 'lucide-react';
-import { computeTechnicalIndicators, TechnicalIndicatorResult } from '../../api/client';
+import { BarChart3, Loader2, FileSpreadsheet, Eye, ChevronDown, ChevronUp, Download } from 'lucide-react';
+import { computeTechnicalIndicators, fetchPrices, TechnicalIndicatorResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { indicatorsToMarkdown } from './exportUtils';
 
@@ -225,10 +225,38 @@ export function TechnicalIndicatorsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TechnicalIndicatorResult | null>(null);
   const [showCharts, setShowCharts] = useState(true);
+  const [ticker, setTicker] = useState('');
+  const [days, setDays] = useState(365);
+  const [fetching, setFetching] = useState(false);
+  const [fetchedSymbol, setFetchedSymbol] = useState<string | null>(null);
+
+  const handleFetch = async (autoCompute = true) => {
+    const t = ticker.trim();
+    if (!t) {
+      setError('請輸入 ticker（例：aapl.us、2330、tsla）');
+      return;
+    }
+    setError(null);
+    setFetching(true);
+    setFetchedSymbol(null);
+    try {
+      const { csv: fetchedCsv, symbol, count } = await fetchPrices(t, days);
+      setCsv(fetchedCsv);
+      setFetchedSymbol(`${symbol} · ${count} 筆`);
+      if (autoCompute) {
+        const { result: r } = await computeTechnicalIndicators(fetchedCsv);
+        setResult(r);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '抓取失敗');
+    } finally {
+      setFetching(false);
+    }
+  };
 
   const handleCompute = async () => {
     if (!csv.trim()) {
-      setError('請貼上 CSV 資料');
+      setError('請貼上 CSV 或輸入 ticker 抓取');
       return;
     }
     setError(null);
@@ -276,6 +304,44 @@ export function TechnicalIndicatorsPanel() {
         </h2>
 
         <div className="space-y-3">
+          <div className="bg-gray-800/50 border border-gray-700 rounded p-3 space-y-2">
+            <label className="block text-xs text-gray-400 flex items-center gap-1.5">
+              <Download className="w-3.5 h-3.5" />
+              自動抓取（透過 stooq.com）
+            </label>
+            <div className="flex gap-2 flex-wrap">
+              <input
+                value={ticker}
+                onChange={(e) => setTicker(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleFetch()}
+                placeholder="aapl.us / 2330 / tsla"
+                className="flex-1 min-w-[120px] px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-cyan-500"
+              />
+              <select
+                value={days}
+                onChange={(e) => setDays(Number(e.target.value))}
+                className="px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-xs text-gray-200 focus:outline-none focus:border-cyan-500"
+              >
+                <option value={180}>半年</option>
+                <option value={365}>1 年</option>
+                <option value={730}>2 年</option>
+                <option value={1825}>5 年</option>
+              </select>
+              <button
+                onClick={() => handleFetch()}
+                disabled={fetching}
+                className="px-3 py-1.5 bg-cyan-700 hover:bg-cyan-600 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-xs font-medium rounded flex items-center gap-1.5"
+              >
+                {fetching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                抓取並計算
+              </button>
+            </div>
+            <div className="text-[10px] text-gray-500 leading-relaxed">
+              代碼會自動補後綴（4 位數字 → .tw / 其他 → .us）。也可以直接寫 .hk / .uk 等 stooq 支援的市場。
+              {fetchedSymbol && <span className="ml-2 text-cyan-400">✓ 已載入 {fetchedSymbol}</span>}
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs text-gray-400 mb-1 flex items-center gap-1.5">
               <FileSpreadsheet className="w-3.5 h-3.5" />
