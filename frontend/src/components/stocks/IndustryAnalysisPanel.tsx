@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, Loader2, TrendingUp, AlertCircle, Eye, Layers } from 'lucide-react';
+import { Search, Loader2, TrendingUp, AlertCircle, Eye, Layers, ArrowRight } from 'lucide-react';
 import { analyzeIndustry, IndustryAnalysisResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { industryToMarkdown } from './exportUtils';
@@ -17,7 +17,11 @@ const PRESET_INDUSTRIES = [
   '國防與再工業化',
 ];
 
-export function IndustryAnalysisPanel() {
+interface IndustryAnalysisPanelProps {
+  onDrillDownToScreener?: (industry: string) => void;
+}
+
+export function IndustryAnalysisPanel({ onDrillDownToScreener }: IndustryAnalysisPanelProps = {}) {
   const [industry, setIndustry] = useState('');
   const [region, setRegion] = useState('台股 / 美股');
   const [horizon, setHorizon] = useState(3);
@@ -232,13 +236,29 @@ export function IndustryAnalysisPanel() {
 
           {result.example_themes.length > 0 && (
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-              <h4 className="text-xs font-semibold text-gray-400 mb-2">可進一步研究的子題</h4>
+              <h4 className="text-xs font-semibold text-gray-400 mb-2">
+                可進一步研究的子題
+                {onDrillDownToScreener && (
+                  <span className="ml-2 text-[11px] text-gray-500 font-normal">點擊以送到「研究候選名單」</span>
+                )}
+              </h4>
               <div className="flex flex-wrap gap-1.5">
-                {result.example_themes.map((t, i) => (
-                  <span key={i} className="px-2 py-1 text-xs text-gray-300 bg-gray-800 border border-gray-700 rounded">
-                    {t}
-                  </span>
-                ))}
+                {result.example_themes.map((t, i) =>
+                  onDrillDownToScreener ? (
+                    <button
+                      key={i}
+                      onClick={() => onDrillDownToScreener(t)}
+                      className="px-2 py-1 text-xs text-gray-300 bg-gray-800 border border-gray-700 hover:border-emerald-600 hover:text-emerald-200 rounded inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      {t}
+                      <ArrowRight className="w-3 h-3 opacity-60" />
+                    </button>
+                  ) : (
+                    <span key={i} className="px-2 py-1 text-xs text-gray-300 bg-gray-800 border border-gray-700 rounded">
+                      {t}
+                    </span>
+                  )
+                )}
               </div>
             </div>
           )}

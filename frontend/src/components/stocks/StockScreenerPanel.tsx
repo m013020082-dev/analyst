@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Filter, Loader2, ListChecks, AlertOctagon, ArrowRight } from 'lucide-react';
 import { screenStocks, ScreenerResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
@@ -8,6 +8,8 @@ import { HistoryDropdown } from './HistoryDropdown';
 
 interface StockScreenerPanelProps {
   onDrillDownToOpinion?: (company: string) => void;
+  pendingIndustry?: string | null;
+  onPendingConsumed?: () => void;
 }
 
 type MarketCap = 'small' | 'mid' | 'large' | 'any';
@@ -27,7 +29,11 @@ const GROWTH_OPTIONS: { value: GrowthProfile; label: string }[] = [
   { value: 'turnaround', label: '轉機' },
 ];
 
-export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelProps = {}) {
+export function StockScreenerPanel({
+  onDrillDownToOpinion,
+  pendingIndustry,
+  onPendingConsumed,
+}: StockScreenerPanelProps = {}) {
   const [industry, setIndustry] = useState('');
   const [region, setRegion] = useState('台股 / 美股');
   const [marketCap, setMarketCap] = useState<MarketCap>('any');
@@ -43,17 +49,23 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
       `${r.criteria.industry || '廣泛'} · ${r.criteria.region} · ${r.criteria.market_cap}/${r.criteria.growth_profile}`,
   });
 
-  const handleScreen = async () => {
+  const runScreen = async (
+    targetIndustry: string,
+    targetRegion: string,
+    targetMarketCap: MarketCap,
+    targetGrowth: GrowthProfile,
+    targetNotes: string
+  ) => {
     setError(null);
     setLoading(true);
     setResult(null);
     try {
       const { result: r } = await screenStocks({
-        industry: industry.trim() || undefined,
-        region,
-        market_cap: marketCap,
-        growth_profile: growthProfile,
-        notes: notes.trim() || undefined,
+        industry: targetIndustry.trim() || undefined,
+        region: targetRegion,
+        market_cap: targetMarketCap,
+        growth_profile: targetGrowth,
+        notes: targetNotes.trim() || undefined,
       });
       setResult(r);
       save(r);
@@ -63,6 +75,17 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
       setLoading(false);
     }
   };
+
+  const handleScreen = () => runScreen(industry, region, marketCap, growthProfile, notes);
+
+  useEffect(() => {
+    if (pendingIndustry) {
+      setIndustry(pendingIndustry);
+      runScreen(pendingIndustry, region, marketCap, growthProfile, notes);
+      onPendingConsumed?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingIndustry]);
 
   return (
     <div className="space-y-4">

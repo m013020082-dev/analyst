@@ -28,6 +28,7 @@ export function StocksTab() {
   const [advancedMode, setAdvancedMode] = useState(false);
   const [pendingOpinionCompany, setPendingOpinionCompany] = useState<string | null>(null);
   const [pendingIndicatorTicker, setPendingIndicatorTicker] = useState<string | null>(null);
+  const [pendingScreenerIndustry, setPendingScreenerIndustry] = useState<string | null>(null);
 
   const activeTabs = advancedMode ? [...BASIC_TABS, ...ADVANCED_TABS] : BASIC_TABS;
   const activeTabConfig = activeTabs.find((t) => t.id === subTab) || BASIC_TABS[0];
@@ -43,6 +44,12 @@ export function StocksTab() {
     setPendingIndicatorTicker(ticker);
     if (!advancedMode) setAdvancedMode(true);
     setSubTab('indicators');
+  };
+
+  const handleDrillDownToScreener = (industry: string) => {
+    if (!industry.trim()) return;
+    setPendingScreenerIndustry(industry);
+    setSubTab('screener');
   };
 
   return (
@@ -101,8 +108,16 @@ export function StocksTab() {
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-5xl mx-auto">
-          {subTab === 'industry' && <IndustryAnalysisPanel />}
-          {subTab === 'screener' && <StockScreenerPanel onDrillDownToOpinion={handleDrillDownToOpinion} />}
+          {subTab === 'industry' && (
+            <IndustryAnalysisPanel onDrillDownToScreener={handleDrillDownToScreener} />
+          )}
+          {subTab === 'screener' && (
+            <StockScreenerPanel
+              onDrillDownToOpinion={handleDrillDownToOpinion}
+              pendingIndustry={pendingScreenerIndustry}
+              onPendingConsumed={() => setPendingScreenerIndustry(null)}
+            />
+          )}
           {subTab === 'watchlist' && (
             <WatchlistPanel
               onSendToOpinion={handleDrillDownToOpinion}
