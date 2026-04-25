@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, AlertTriangle, Database } from 'lucide-react';
+import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, AlertTriangle, Database, FileCode2 } from 'lucide-react';
 import { getBacktestPlan, BacktestPlanResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
-import { backtestToMarkdown } from './exportUtils';
+import { backtestToMarkdown, backtestToPython, downloadPython } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
 import { HistoryDropdown } from './HistoryDropdown';
 
@@ -148,10 +148,25 @@ export function BacktestPlanPanel() {
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
             <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
               <h4 className="text-xs font-semibold text-blue-400">訊號定義</h4>
-              <ExportButtons
-                markdown={backtestToMarkdown(result)}
-                filename={`backtest-${result.market.replace(/[\/\s]/g, '-')}`}
-              />
+              <div className="flex items-center gap-2">
+                <ExportButtons
+                  markdown={backtestToMarkdown(result)}
+                  filename={`backtest-${result.market.replace(/[\/\s]/g, '-')}`}
+                />
+                <button
+                  onClick={() =>
+                    downloadPython(
+                      backtestToPython(result),
+                      `backtest-${result.market.replace(/[\/\s]/g, '-')}-${new Date().toISOString().slice(0, 10)}`
+                    )
+                  }
+                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-blue-300 hover:text-blue-200 bg-blue-900/30 hover:bg-blue-900/50 rounded border border-blue-800 transition-colors"
+                  title="下載可執行的 Python 回測骨架"
+                >
+                  <FileCode2 className="w-3 h-3" />
+                  下載 Python 骨架
+                </button>
+              </div>
             </div>
             <p className="text-sm text-gray-300 leading-relaxed">{result.signal_definition}</p>
             <div className="mt-2 text-xs text-gray-500">

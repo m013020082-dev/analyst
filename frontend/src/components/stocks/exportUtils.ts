@@ -169,6 +169,148 @@ export function indicatorsToMarkdown(r: TechnicalIndicatorResult): string {
   return lines.join('\n');
 }
 
+function escapeTripleQuote(s: string): string {
+  return s.replace(/"""/g, '\\"\\"\\"');
+}
+
+export function backtestToPython(r: BacktestPlanResult): string {
+  const today = new Date().toISOString().slice(0, 10);
+  const entryRules = r.entry_rules.map((e, i) => `      ${i + 1}. ${e}`).join('\n');
+  const exitRules = r.exit_rules.map((e, i) => `      ${i + 1}. ${e}`).join('\n');
+  const dataReqs = r.data_requirements.map((d) => `# - ${d}`).join('\n');
+  const biases = r.common_biases
+    .map((b) => `# - ${b.bias}: ${b.mitigation}`)
+    .join('\n');
+  const metricNames = r.metrics_to_track.map((m) => m.metric).join(', ');
+
+  return `"""
+Backtest skeleton — generated ${today}
+Strategy : ${escapeTripleQuote(r.strategy)}
+Market   : ${r.market}
+Period   : ${r.period}
+
+Signal definition:
+  ${escapeTripleQuote(r.signal_definition)}
+
+DISCLAIMER: This is an auto-generated skeleton. It does NOT execute a real
+backtest. You must (1) supply your own historical data, (2) implement the
+entry/exit logic, and (3) validate results carefully before any real use.
+"""
+
+import numpy as np
+import pandas as pd
+
+# ─── Required data ───
+${dataReqs || '# - daily OHLCV'}
+
+
+def load_data() -> pd.DataFrame:
+    """TODO: load OHLCV / fundamental data here.
+
+    Expected columns at minimum: date (index), open, high, low, close, volume.
+    """
+    raise NotImplementedError("Implement data loading from your data source")
+
+
+def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
+    """Encode strategy signals as boolean columns 'entry' and 'exit'.
+
+    Entry rules:
+${entryRules || '      (none specified)'}
+
+    Exit rules:
+${exitRules || '      (none specified)'}
+    """
+    df = df.copy()
+    df["entry"] = False  # TODO: encode entry rules
+    df["exit"] = False   # TODO: encode exit rules
+    return df
+
+
+def size_position(df: pd.DataFrame) -> pd.Series:
+    """Position sizing rule: ${escapeTripleQuote(r.position_sizing)}"""
+    # TODO: implement (e.g. fixed fraction, volatility-target, Kelly, etc.)
+    return pd.Series(1.0, index=df.index)
+
+
+def run_backtest(df: pd.DataFrame) -> pd.DataFrame:
+    """Simple long-only event-driven loop.
+
+    Replace with vectorbt / backtrader / your engine of choice for production.
+    """
+    df = compute_signals(df)
+    df["size"] = size_position(df)
+    df["returns"] = df["close"].pct_change().fillna(0.0)
+
+    in_pos = False
+    positions = []
+    for i in range(len(df)):
+        if not in_pos and bool(df["entry"].iloc[i]):
+            in_pos = True
+        elif in_pos and bool(df["exit"].iloc[i]):
+            in_pos = False
+        positions.append(1 if in_pos else 0)
+    df["position"] = positions
+    df["strategy_returns"] = df["position"].shift(1).fillna(0) * df["returns"] * df["size"]
+    df["equity"] = (1 + df["strategy_returns"]).cumprod()
+    return df
+
+
+def compute_metrics(df: pd.DataFrame) -> dict:
+    """Metrics suggested by the plan: ${metricNames}"""
+    r = df["strategy_returns"]
+    eq = df["equity"]
+    out: dict = {}
+
+    if r.std() > 0:
+        out["sharpe_annualized"] = float(r.mean() / r.std() * np.sqrt(252))
+    else:
+        out["sharpe_annualized"] = float("nan")
+
+    rolling_max = eq.cummax()
+    drawdown = eq / rolling_max - 1.0
+    out["max_drawdown"] = float(drawdown.min())
+
+    entries = (df["position"].diff() == 1).sum()
+    out["trade_count"] = int(entries)
+
+    wins = ((df["position"].shift(1) == 1) & (r > 0)).sum()
+    losses = ((df["position"].shift(1) == 1) & (r < 0)).sum()
+    out["win_rate"] = float(wins / (wins + losses)) if (wins + losses) > 0 else float("nan")
+
+    gross_profit = r[r > 0].sum()
+    gross_loss = -r[r < 0].sum()
+    out["profit_factor"] = float(gross_profit / gross_loss) if gross_loss > 0 else float("nan")
+
+    return out
+
+
+# ─── Common biases to guard against ───
+${biases || '# (none specified)'}
+
+
+if __name__ == "__main__":
+    df = load_data()
+    df = run_backtest(df)
+    metrics = compute_metrics(df)
+    print(f"Final equity: {df['equity'].iloc[-1]:.4f}")
+    for k, v in metrics.items():
+        print(f"{k:>20s}: {v}")
+`;
+}
+
+export function downloadPython(text: string, filename: string): void {
+  const blob = new Blob([text], { type: 'text/x-python;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename.endsWith('.py') ? filename : `${filename}.py`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
