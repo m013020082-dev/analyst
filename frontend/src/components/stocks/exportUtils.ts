@@ -184,7 +184,7 @@ export function backtestToPython(r: BacktestPlanResult): string {
   const metricNames = r.metrics_to_track.map((m) => m.metric).join(', ');
 
   return `"""
-Backtest skeleton — generated ${today}
+Backtest — generated ${today}
 Strategy : ${escapeTripleQuote(r.strategy)}
 Market   : ${r.market}
 Period   : ${r.period}
@@ -192,58 +192,110 @@ Period   : ${r.period}
 Signal definition:
   ${escapeTripleQuote(r.signal_definition)}
 
-DISCLAIMER: This is an auto-generated skeleton. It does NOT execute a real
-backtest. You must (1) supply your own historical data, (2) implement the
-entry/exit logic, and (3) validate results carefully before any real use.
+This script is RUNNABLE out of the box: it fetches daily prices from stooq.com
+(no API key) and runs a placeholder SMA(20)/SMA(60) golden-cross strategy so
+you can see end-to-end mechanics. Replace compute_signals() with the rules
+listed below to backtest the real strategy.
+
+DISCLAIMER: This is a research/teaching template, NOT investment advice.
+Returns from any backtest are no guarantee of future performance. Validate
+data quality, beware of survivorship/lookahead bias, and use at your own risk.
+
+Requirements: python>=3.9, pandas, numpy, matplotlib
+  pip install pandas numpy matplotlib
 """
+from __future__ import annotations
+
+import io
+import urllib.request
+from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 
-# ─── Required data ───
+# ═══════════════════════════════════════════
+# Configuration — edit these
+# ═══════════════════════════════════════════
+TICKER = "aapl.us"   # stooq symbol (US: aapl.us / TW: 2330.tw / HK: 0700.hk ...)
+DAYS = 365 * 3       # how far back to fetch
+OUTPUT_PNG = "equity_curve.png"
+
+# ─── Required data per the plan ───
 ${dataReqs || '# - daily OHLCV'}
 
 
-def load_data() -> pd.DataFrame:
-    """TODO: load OHLCV / fundamental data here.
+def load_data(ticker: str = TICKER, days: int = DAYS) -> pd.DataFrame:
+    """Fetch daily OHLCV from stooq.com (free, no API key).
 
-    Expected columns at minimum: date (index), open, high, low, close, volume.
+    Returns DataFrame indexed by date with columns: open, high, low, close, volume.
     """
-    raise NotImplementedError("Implement data loading from your data source")
+    end = datetime.utcnow()
+    start = end - timedelta(days=days)
+    fmt = "%Y%m%d"
+    url = (
+        f"https://stooq.com/q/d/l/?s={ticker}"
+        f"&i=d&d1={start.strftime(fmt)}&d2={end.strftime(fmt)}"
+    )
+    with urllib.request.urlopen(url, timeout=15) as resp:
+        text = resp.read().decode("utf-8", errors="replace")
+    if not text or text.lower().startswith("no data") or "<html" in text.lower():
+        raise RuntimeError(f"Stooq returned no data for {ticker}. Check the symbol format.")
+    df = pd.read_csv(io.StringIO(text))
+    df.columns = [c.strip().lower() for c in df.columns]
+    if "date" not in df.columns or "close" not in df.columns:
+        raise RuntimeError(f"Unexpected stooq response: {df.columns.tolist()}")
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.set_index("date").sort_index()
+    df = df[~df["close"].isin(["N/D"])].copy()
+    for col in ("open", "high", "low", "close", "volume"):
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+    df = df.dropna(subset=["close"])
+    print(f"Loaded {len(df)} rows for {ticker} ({df.index.min().date()} to {df.index.max().date()})")
+    return df
 
 
 def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
     """Encode strategy signals as boolean columns 'entry' and 'exit'.
 
-    Entry rules:
+    Entry rules from plan:
 ${entryRules || '      (none specified)'}
 
-    Exit rules:
+    Exit rules from plan:
 ${exitRules || '      (none specified)'}
+
+    PLACEHOLDER below: SMA(20) crossing above SMA(60) → entry,
+    SMA(20) crossing below SMA(60) → exit. Replace with the real rules.
     """
     df = df.copy()
-    df["entry"] = False  # TODO: encode entry rules
-    df["exit"] = False   # TODO: encode exit rules
+    df["sma20"] = df["close"].rolling(20).mean()
+    df["sma60"] = df["close"].rolling(60).mean()
+    cross_up = (df["sma20"] > df["sma60"]) & (df["sma20"].shift(1) <= df["sma60"].shift(1))
+    cross_dn = (df["sma20"] < df["sma60"]) & (df["sma20"].shift(1) >= df["sma60"].shift(1))
+    df["entry"] = cross_up.fillna(False)
+    df["exit"] = cross_dn.fillna(False)
     return df
 
 
 def size_position(df: pd.DataFrame) -> pd.Series:
-    """Position sizing rule: ${escapeTripleQuote(r.position_sizing)}"""
-    # TODO: implement (e.g. fixed fraction, volatility-target, Kelly, etc.)
+    """Position sizing rule from plan: ${escapeTripleQuote(r.position_sizing)}
+
+    Default: full allocation when in position.
+    """
     return pd.Series(1.0, index=df.index)
 
 
 def run_backtest(df: pd.DataFrame) -> pd.DataFrame:
-    """Simple long-only event-driven loop.
-
-    Replace with vectorbt / backtrader / your engine of choice for production.
+    """Long-only event-driven loop. Buy at next-bar open is approximated
+    by shifting the position by 1 bar (avoids lookahead).
     """
     df = compute_signals(df)
     df["size"] = size_position(df)
     df["returns"] = df["close"].pct_change().fillna(0.0)
 
     in_pos = False
-    positions = []
+    positions: list[int] = []
     for i in range(len(df)):
         if not in_pos and bool(df["entry"].iloc[i]):
             in_pos = True
@@ -253,36 +305,79 @@ def run_backtest(df: pd.DataFrame) -> pd.DataFrame:
     df["position"] = positions
     df["strategy_returns"] = df["position"].shift(1).fillna(0) * df["returns"] * df["size"]
     df["equity"] = (1 + df["strategy_returns"]).cumprod()
+    df["buy_hold"] = (1 + df["returns"]).cumprod()
     return df
 
 
 def compute_metrics(df: pd.DataFrame) -> dict:
-    """Metrics suggested by the plan: ${metricNames}"""
+    """Plan suggests tracking: ${metricNames}"""
     r = df["strategy_returns"]
     eq = df["equity"]
     out: dict = {}
 
-    if r.std() > 0:
-        out["sharpe_annualized"] = float(r.mean() / r.std() * np.sqrt(252))
-    else:
-        out["sharpe_annualized"] = float("nan")
+    out["sharpe_annualized"] = float(r.mean() / r.std() * np.sqrt(252)) if r.std() > 0 else float("nan")
 
     rolling_max = eq.cummax()
     drawdown = eq / rolling_max - 1.0
     out["max_drawdown"] = float(drawdown.min())
 
-    entries = (df["position"].diff() == 1).sum()
-    out["trade_count"] = int(entries)
+    entries = int((df["position"].diff() == 1).sum())
+    out["trade_count"] = entries
 
-    wins = ((df["position"].shift(1) == 1) & (r > 0)).sum()
-    losses = ((df["position"].shift(1) == 1) & (r < 0)).sum()
+    wins = int(((df["position"].shift(1) == 1) & (r > 0)).sum())
+    losses = int(((df["position"].shift(1) == 1) & (r < 0)).sum())
     out["win_rate"] = float(wins / (wins + losses)) if (wins + losses) > 0 else float("nan")
 
-    gross_profit = r[r > 0].sum()
-    gross_loss = -r[r < 0].sum()
-    out["profit_factor"] = float(gross_profit / gross_loss) if gross_loss > 0 else float("nan")
+    gross_profit = float(r[r > 0].sum())
+    gross_loss = float(-r[r < 0].sum())
+    out["profit_factor"] = (gross_profit / gross_loss) if gross_loss > 0 else float("nan")
 
+    out["final_equity"] = float(eq.iloc[-1]) if len(eq) else float("nan")
+    out["buy_hold_equity"] = float(df["buy_hold"].iloc[-1]) if "buy_hold" in df else float("nan")
     return out
+
+
+def plot_equity(df: pd.DataFrame, metrics: dict, ticker: str = TICKER, output: str = OUTPUT_PNG) -> None:
+    """Plot equity curve + drawdown + price/SMAs to a single PNG."""
+    fig, axes = plt.subplots(3, 1, figsize=(11, 9), sharex=True, gridspec_kw={"height_ratios": [3, 1.5, 2]})
+
+    axes[0].plot(df.index, df["equity"], label="Strategy", linewidth=1.5)
+    if "buy_hold" in df:
+        axes[0].plot(df.index, df["buy_hold"], label="Buy & Hold", linewidth=1, alpha=0.6)
+    axes[0].set_ylabel("Equity (×)")
+    axes[0].set_title(
+        f"{ticker} — Sharpe={metrics.get('sharpe_annualized', float('nan')):.2f}  "
+        f"MaxDD={metrics.get('max_drawdown', 0)*100:.1f}%  "
+        f"Trades={metrics.get('trade_count', 0)}  "
+        f"WinRate={metrics.get('win_rate', float('nan'))*100:.1f}%"
+    )
+    axes[0].legend(loc="upper left")
+    axes[0].grid(alpha=0.3)
+
+    rolling_max = df["equity"].cummax()
+    dd = df["equity"] / rolling_max - 1.0
+    axes[1].fill_between(df.index, dd * 100, 0, color="#dc2626", alpha=0.3)
+    axes[1].set_ylabel("Drawdown (%)")
+    axes[1].grid(alpha=0.3)
+
+    axes[2].plot(df.index, df["close"], label="Close", linewidth=0.8, color="#374151")
+    if "sma20" in df:
+        axes[2].plot(df.index, df["sma20"], label="SMA(20)", linewidth=1, color="#fb923c")
+    if "sma60" in df:
+        axes[2].plot(df.index, df["sma60"], label="SMA(60)", linewidth=1, color="#a855f7")
+    entries_idx = df.index[df["entry"].fillna(False)]
+    exits_idx = df.index[df["exit"].fillna(False)]
+    if len(entries_idx) > 0:
+        axes[2].scatter(entries_idx, df.loc[entries_idx, "close"], marker="^", color="#10b981", s=40, zorder=5, label="Entry")
+    if len(exits_idx) > 0:
+        axes[2].scatter(exits_idx, df.loc[exits_idx, "close"], marker="v", color="#dc2626", s=40, zorder=5, label="Exit")
+    axes[2].set_ylabel("Price")
+    axes[2].legend(loc="upper left")
+    axes[2].grid(alpha=0.3)
+
+    fig.tight_layout()
+    fig.savefig(output, dpi=120)
+    print(f"Saved chart to {output}")
 
 
 # ─── Common biases to guard against ───
@@ -293,9 +388,13 @@ if __name__ == "__main__":
     df = load_data()
     df = run_backtest(df)
     metrics = compute_metrics(df)
-    print(f"Final equity: {df['equity'].iloc[-1]:.4f}")
+    print()
     for k, v in metrics.items():
-        print(f"{k:>20s}: {v}")
+        if isinstance(v, float):
+            print(f"  {k:>20s}: {v:.4f}")
+        else:
+            print(f"  {k:>20s}: {v}")
+    plot_equity(df, metrics)
 `;
 }
 
