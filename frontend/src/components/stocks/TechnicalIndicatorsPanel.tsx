@@ -1,6 +1,211 @@
 import { useState } from 'react';
-import { BarChart3, Loader2, FileSpreadsheet, Eye } from 'lucide-react';
+import { BarChart3, Loader2, FileSpreadsheet, Eye, ChevronDown, ChevronUp } from 'lucide-react';
 import { computeTechnicalIndicators, TechnicalIndicatorResult } from '../../api/client';
+
+const CHART_W = 600;
+const CHART_H = 140;
+const PAD_L = 36;
+const PAD_R = 8;
+const PAD_T = 8;
+const PAD_B = 18;
+
+function extent(values: (number | null)[]): [number, number] {
+  let mn = Infinity;
+  let mx = -Infinity;
+  for (const v of values) {
+    if (v === null || !Number.isFinite(v)) continue;
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
+  if (!Number.isFinite(mn) || !Number.isFinite(mx)) return [0, 1];
+  if (mn === mx) {
+    const pad = Math.abs(mn) * 0.05 || 1;
+    return [mn - pad, mx + pad];
+  }
+  return [mn, mx];
+}
+
+function buildPath(values: (number | null)[], yMin: number, yMax: number): string {
+  const n = values.length;
+  if (n === 0) return '';
+  const innerW = CHART_W - PAD_L - PAD_R;
+  const innerH = CHART_H - PAD_T - PAD_B;
+  const xStep = n > 1 ? innerW / (n - 1) : 0;
+  const yScale = (v: number) => PAD_T + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+  let d = '';
+  let pen = false;
+  for (let i = 0; i < n; i++) {
+    const v = values[i];
+    if (v === null || !Number.isFinite(v)) {
+      pen = false;
+      continue;
+    }
+    const x = PAD_L + i * xStep;
+    const y = yScale(v);
+    d += `${pen ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)} `;
+    pen = true;
+  }
+  return d.trim();
+}
+
+function xTicks(dates: string[], count = 5): { x: number; label: string }[] {
+  const n = dates.length;
+  if (n === 0) return [];
+  const innerW = CHART_W - PAD_L - PAD_R;
+  const xStep = n > 1 ? innerW / (n - 1) : 0;
+  const ticks: { x: number; label: string }[] = [];
+  const k = Math.min(count, n);
+  for (let i = 0; i < k; i++) {
+    const idx = k === 1 ? 0 : Math.round((i * (n - 1)) / (k - 1));
+    ticks.push({ x: PAD_L + idx * xStep, label: dates[idx] });
+  }
+  return ticks;
+}
+
+function yTicks(yMin: number, yMax: number, count = 4): { y: number; label: string }[] {
+  const innerH = CHART_H - PAD_T - PAD_B;
+  const ticks: { y: number; label: string }[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const v = yMin + t * (yMax - yMin);
+    const y = PAD_T + innerH - t * innerH;
+    ticks.push({ y, label: v.toFixed(Math.abs(v) < 10 ? 2 : 1) });
+  }
+  return ticks;
+}
+
+interface ChartFrameProps {
+  title: string;
+  yMin: number;
+  yMax: number;
+  dates: string[];
+  children: React.ReactNode;
+  yLabelDigits?: number;
+}
+
+function ChartFrame({ title, yMin, yMax, dates, children, yLabelDigits }: ChartFrameProps) {
+  const yt = yTicks(yMin, yMax).map((t) => ({
+    ...t,
+    label: yLabelDigits !== undefined
+      ? (yMin + ((CHART_H - PAD_B - t.y) / (CHART_H - PAD_T - PAD_B)) * (yMax - yMin)).toFixed(yLabelDigits)
+      : t.label,
+  }));
+  const xt = xTicks(dates);
+  return (
+    <div className="bg-gray-900 border border-gray-800 rounded-lg p-3">
+      <div className="text-xs font-semibold text-gray-300 mb-1">{title}</div>
+      <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" className="w-full" style={{ height: CHART_H }}>
+        {yt.map((t, i) => (
+          <g key={`y${i}`}>
+            <line x1={PAD_L} x2={CHART_W - PAD_R} y1={t.y} y2={t.y} className="stroke-gray-800" strokeWidth={1} />
+            <text x={PAD_L - 4} y={t.y + 3} textAnchor="end" className="fill-gray-500" style={{ fontSize: 10 }}>
+              {t.label}
+            </text>
+          </g>
+        ))}
+        {children}
+        {xt.map((t, i) => (
+          <text key={`x${i}`} x={t.x} y={CHART_H - 4} textAnchor="middle" className="fill-gray-500" style={{ fontSize: 10 }}>
+            {t.label}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function PriceChart({ result }: { result: TechnicalIndicatorResult }) {
+  const all: (number | null)[] = [
+    ...result.closes,
+    ...result.ma.ma5,
+    ...result.ma.ma20,
+    ...result.ma.ma60,
+  ];
+  const [yMin, yMax] = extent(all);
+  return (
+    <ChartFrame title="價格 + MA5 / MA20 / MA60" yMin={yMin} yMax={yMax} dates={result.dates}>
+      <path d={buildPath(result.closes as (number | null)[], yMin, yMax)} fill="none" stroke="#e5e7eb" strokeWidth={1.5} />
+      <path d={buildPath(result.ma.ma5, yMin, yMax)} fill="none" stroke="#fb923c" strokeWidth={1.25} />
+      <path d={buildPath(result.ma.ma20, yMin, yMax)} fill="none" stroke="#22d3ee" strokeWidth={1.25} />
+      <path d={buildPath(result.ma.ma60, yMin, yMax)} fill="none" stroke="#a855f7" strokeWidth={1.25} />
+    </ChartFrame>
+  );
+}
+
+function RsiChart({ result }: { result: TechnicalIndicatorResult }) {
+  const yMin = 0;
+  const yMax = 100;
+  const innerH = CHART_H - PAD_T - PAD_B;
+  const yScale = (v: number) => PAD_T + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+  return (
+    <ChartFrame title="RSI(14)" yMin={yMin} yMax={yMax} dates={result.dates}>
+      <line x1={PAD_L} x2={CHART_W - PAD_R} y1={yScale(70)} y2={yScale(70)} stroke="#f43f5e" strokeWidth={1} strokeDasharray="3 3" opacity={0.6} />
+      <line x1={PAD_L} x2={CHART_W - PAD_R} y1={yScale(30)} y2={yScale(30)} stroke="#10b981" strokeWidth={1} strokeDasharray="3 3" opacity={0.6} />
+      <path d={buildPath(result.rsi14, yMin, yMax)} fill="none" stroke="#fbbf24" strokeWidth={1.5} />
+    </ChartFrame>
+  );
+}
+
+function MacdChart({ result }: { result: TechnicalIndicatorResult }) {
+  const all: (number | null)[] = [
+    ...result.macd.macd_line,
+    ...result.macd.signal_line,
+    ...result.macd.histogram,
+  ];
+  let [yMin, yMax] = extent(all);
+  if (yMin > 0) yMin = 0;
+  if (yMax < 0) yMax = 0;
+  const n = result.macd.histogram.length;
+  const innerW = CHART_W - PAD_L - PAD_R;
+  const innerH = CHART_H - PAD_T - PAD_B;
+  const xStep = n > 1 ? innerW / (n - 1) : 0;
+  const yScale = (v: number) => PAD_T + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+  const zeroY = yScale(0);
+  const barW = Math.max(1, xStep * 0.7);
+  return (
+    <ChartFrame title="MACD" yMin={yMin} yMax={yMax} dates={result.dates} yLabelDigits={2}>
+      <line x1={PAD_L} x2={CHART_W - PAD_R} y1={zeroY} y2={zeroY} className="stroke-gray-700" strokeWidth={1} />
+      {result.macd.histogram.map((h, i) => {
+        if (h === null || !Number.isFinite(h)) return null;
+        const x = PAD_L + i * xStep - barW / 2;
+        const y = h >= 0 ? yScale(h) : zeroY;
+        const height = Math.abs(yScale(h) - zeroY);
+        return (
+          <rect
+            key={i}
+            x={x}
+            y={y}
+            width={barW}
+            height={height}
+            fill={h >= 0 ? '#10b981' : '#f43f5e'}
+            opacity={0.7}
+          />
+        );
+      })}
+      <path d={buildPath(result.macd.macd_line, yMin, yMax)} fill="none" stroke="#22d3ee" strokeWidth={1.25} />
+      <path d={buildPath(result.macd.signal_line, yMin, yMax)} fill="none" stroke="#fb923c" strokeWidth={1.25} />
+    </ChartFrame>
+  );
+}
+
+function ChartLegend() {
+  const items: { label: string; color: string }[] = [
+    { label: '收盤', color: '#e5e7eb' },
+    { label: 'MA5', color: '#fb923c' },
+    { label: 'MA20', color: '#22d3ee' },
+    { label: 'MA60', color: '#a855f7' },
+  ];
+  return (
+    <div className="flex flex-wrap gap-3 text-[10px] text-gray-400 px-3 pb-2">
+      {items.map((it) => (
+        <span key={it.label} className="flex items-center gap-1">
+          <span className="inline-block w-3 h-0.5" style={{ background: it.color }} />
+          {it.label}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 const SAMPLE_CSV = `date,close
 2024-01-02,100.0
@@ -17,6 +222,7 @@ export function TechnicalIndicatorsPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TechnicalIndicatorResult | null>(null);
+  const [showCharts, setShowCharts] = useState(true);
 
   const handleCompute = async () => {
     if (!csv.trim()) {
@@ -121,6 +327,27 @@ export function TechnicalIndicatorsPanel() {
                 </li>
               ))}
             </ul>
+          </div>
+
+          <div className="bg-gray-900 border border-gray-800 rounded-lg">
+            <button
+              onClick={() => setShowCharts((v) => !v)}
+              className="w-full flex items-center justify-between px-4 py-2 text-xs font-semibold text-gray-300 hover:bg-gray-800/50 transition-colors"
+            >
+              <span className="flex items-center gap-1.5">
+                <BarChart3 className="w-3.5 h-3.5 text-cyan-400" />
+                圖表視覺化
+              </span>
+              {showCharts ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+            {showCharts && (
+              <div className="px-3 pb-3 space-y-3 border-t border-gray-800 pt-3">
+                <PriceChart result={result} />
+                <ChartLegend />
+                <RsiChart result={result} />
+                <MacdChart result={result} />
+              </div>
+            )}
           </div>
 
           <div className="bg-gray-900 border border-gray-800 rounded-lg overflow-hidden">

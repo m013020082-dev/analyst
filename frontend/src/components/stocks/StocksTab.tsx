@@ -24,9 +24,16 @@ const ADVANCED_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ cl
 export function StocksTab() {
   const [subTab, setSubTab] = useState<SubTab>('industry');
   const [advancedMode, setAdvancedMode] = useState(false);
+  const [pendingOpinionCompany, setPendingOpinionCompany] = useState<string | null>(null);
 
   const activeTabs = advancedMode ? [...BASIC_TABS, ...ADVANCED_TABS] : BASIC_TABS;
   const activeTabConfig = activeTabs.find((t) => t.id === subTab) || BASIC_TABS[0];
+
+  const handleDrillDownToOpinion = (company: string) => {
+    setPendingOpinionCompany(company);
+    if (!advancedMode) setAdvancedMode(true);
+    setSubTab('opinion');
+  };
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -85,8 +92,13 @@ export function StocksTab() {
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-5xl mx-auto">
           {subTab === 'industry' && <IndustryAnalysisPanel />}
-          {subTab === 'screener' && <StockScreenerPanel />}
-          {subTab === 'opinion' && <StockOpinionPanel />}
+          {subTab === 'screener' && <StockScreenerPanel onDrillDownToOpinion={handleDrillDownToOpinion} />}
+          {subTab === 'opinion' && (
+            <StockOpinionPanel
+              pendingCompany={pendingOpinionCompany}
+              onPendingConsumed={() => setPendingOpinionCompany(null)}
+            />
+          )}
           {subTab === 'backtest' && <BacktestPlanPanel />}
           {subTab === 'indicators' && <TechnicalIndicatorsPanel />}
         </div>

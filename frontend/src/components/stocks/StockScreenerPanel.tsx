@@ -1,6 +1,10 @@
 import { useState } from 'react';
-import { Filter, Loader2, ListChecks, AlertOctagon } from 'lucide-react';
+import { Filter, Loader2, ListChecks, AlertOctagon, ArrowRight } from 'lucide-react';
 import { screenStocks, ScreenerResult } from '../../api/client';
+
+interface StockScreenerPanelProps {
+  onDrillDownToOpinion?: (company: string) => void;
+}
 
 type MarketCap = 'small' | 'mid' | 'large' | 'any';
 type GrowthProfile = 'high_growth' | 'stable' | 'turnaround' | 'any';
@@ -19,7 +23,7 @@ const GROWTH_OPTIONS: { value: GrowthProfile; label: string }[] = [
   { value: 'turnaround', label: '轉機' },
 ];
 
-export function StockScreenerPanel() {
+export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelProps = {}) {
   const [industry, setIndustry] = useState('');
   const [region, setRegion] = useState('台股 / 美股');
   const [marketCap, setMarketCap] = useState<MarketCap>('any');
@@ -161,13 +165,26 @@ export function StockScreenerPanel() {
 
                 {c.example_companies.length > 0 && (
                   <div className="mb-3">
-                    <div className="text-xs text-gray-500 mb-1.5">商業模式範例（非推薦）：</div>
+                    <div className="text-xs text-gray-500 mb-1.5">
+                      商業模式範例（非推薦）{onDrillDownToOpinion ? '：點擊以產生個股觀點' : '：'}
+                    </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {c.example_companies.map((co, j) => (
-                        <span key={j} className="px-2 py-0.5 text-xs text-gray-300 bg-gray-800 border border-gray-700 rounded">
-                          {co}
-                        </span>
-                      ))}
+                      {c.example_companies.map((co, j) =>
+                        onDrillDownToOpinion ? (
+                          <button
+                            key={j}
+                            onClick={() => onDrillDownToOpinion(co)}
+                            className="px-2 py-0.5 text-xs text-gray-300 bg-gray-800 border border-gray-700 hover:border-purple-600 hover:text-purple-200 rounded inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            {co}
+                            <ArrowRight className="w-3 h-3 opacity-60" />
+                          </button>
+                        ) : (
+                          <span key={j} className="px-2 py-0.5 text-xs text-gray-300 bg-gray-800 border border-gray-700 rounded">
+                            {co}
+                          </span>
+                        )
+                      )}
                     </div>
                   </div>
                 )}

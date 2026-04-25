@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye } from 'lucide-react';
 import clsx from 'clsx';
 import { getStockOpinion, StockOpinionResult } from '../../api/client';
@@ -9,7 +9,12 @@ const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
   weak: { text: '弱', color: 'bg-rose-700/30 text-rose-300 border-rose-700' },
 };
 
-export function StockOpinionPanel() {
+interface StockOpinionPanelProps {
+  pendingCompany?: string | null;
+  onPendingConsumed?: () => void;
+}
+
+export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOpinionPanelProps = {}) {
   const [company, setCompany] = useState('');
   const [ticker, setTicker] = useState('');
   const [region, setRegion] = useState('台股 / 美股');
@@ -17,8 +22,8 @@ export function StockOpinionPanel() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<StockOpinionResult | null>(null);
 
-  const handleAnalyze = async () => {
-    if (!company.trim()) {
+  const runAnalysis = async (targetCompany: string, targetTicker: string, targetRegion: string) => {
+    if (!targetCompany.trim()) {
       setError('請輸入公司名稱');
       return;
     }
@@ -27,9 +32,9 @@ export function StockOpinionPanel() {
     setResult(null);
     try {
       const { result: r } = await getStockOpinion({
-        company: company.trim(),
-        ticker: ticker.trim() || undefined,
-        region,
+        company: targetCompany.trim(),
+        ticker: targetTicker.trim() || undefined,
+        region: targetRegion,
       });
       setResult(r);
     } catch (err) {
@@ -38,6 +43,18 @@ export function StockOpinionPanel() {
       setLoading(false);
     }
   };
+
+  const handleAnalyze = () => runAnalysis(company, ticker, region);
+
+  useEffect(() => {
+    if (pendingCompany) {
+      setCompany(pendingCompany);
+      setTicker('');
+      runAnalysis(pendingCompany, '', region);
+      onPendingConsumed?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingCompany]);
 
   return (
     <div className="space-y-4">
