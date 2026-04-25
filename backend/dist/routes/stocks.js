@@ -116,8 +116,31 @@ router.post('/backtest-plan', async (req, res) => {
         res.status(500).json({ error: message });
     }
 });
-// GET /api/stocks/fetch-prices?ticker=X&days=N
-// 代理 stooq.com 抓歷史日線 CSV，回傳簡化為 "date,close" 的 CSV 字串
+const PRICE_CACHE = new Map();
+const PRICE_TTL_MS = 5 * 60 * 1000;
+const PRICE_CACHE_MAX = 200;
+function priceCacheGet(key) {
+    const hit = PRICE_CACHE.get(key);
+    if (!hit)
+        return null;
+    if (Date.now() > hit.expiry) {
+        PRICE_CACHE.delete(key);
+        return null;
+    }
+    return hit;
+}
+function priceCacheSet(key, payload) {
+    if (PRICE_CACHE.size >= PRICE_CACHE_MAX) {
+        // Evict oldest half (by insertedAt)
+        const sorted = [...PRICE_CACHE.entries()].sort((a, b) => a[1].insertedAt - b[1].insertedAt);
+        const dropCount = Math.floor(PRICE_CACHE_MAX / 2);
+        for (let i = 0; i < dropCount && i < sorted.length; i++) {
+            PRICE_CACHE.delete(sorted[i][0]);
+        }
+    }
+    const now = Date.now();
+    PRICE_CACHE.set(key, { payload, expiry: now + PRICE_TTL_MS, insertedAt: now });
+}
 router.get('/fetch-prices', async (req, res) => {
     try {
         const tickerRaw = String(req.query.ticker || '').trim();
@@ -134,6 +157,16 @@ router.get('/fetch-prices', async (req, res) => {
             else
                 symbol = `${lower}.us`;
         }
+        const cacheKey = `${symbol}|${days}`;
+        const cached = priceCacheGet(cacheKey);
+        if (cached) {
+            res.setHeader('X-Cache', 'HIT');
+            const ttlSec = Math.max(0, Math.floor((cached.expiry - Date.now()) / 1000));
+            res.setHeader('Cache-Control', `private, max-age=${ttlSec}`);
+            console.log(`[stocks] fetch-prices cache HIT: ${cacheKey} (ttl=${ttlSec}s)`);
+            return res.json({ success: true, ...cached.payload });
+        }
+        res.setHeader('X-Cache', 'MISS');
         const end = new Date();
         const start = new Date(end.getTime() - days * 86400000);
         const fmt = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -186,13 +219,14 @@ router.get('/fetch-prices', async (req, res) => {
                 .status(404)
                 .json({ error: `${symbol} 取得的資料筆數過少（${out.length - 1} 筆），無法計算技術指標` });
         }
-        res.json({
-            success: true,
+        const payload = {
             ticker: tickerRaw,
             symbol,
             count: out.length - 1,
             csv: out.join('\n'),
-        });
+        };
+        priceCacheSet(cacheKey, payload);
+        res.json({ success: true, ...payload });
     }
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
