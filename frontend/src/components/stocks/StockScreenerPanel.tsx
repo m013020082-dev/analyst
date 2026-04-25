@@ -44,6 +44,7 @@ export function StockScreenerPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScreenerResult | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const { history, save, remove, clear, updateNote } = useAnalysisHistory<ScreenerResult>({
     key: 'stock_history_screener',
@@ -87,7 +88,6 @@ export function StockScreenerPanel({
 
   const handleScreen = () => runScreen(industry, region, marketCap, growthProfile, notes);
 
-  const [shareCopied, setShareCopied] = useState(false);
   const handleCopyLink = async () => {
     if (!result) return;
     const c = result.criteria;
@@ -112,9 +112,6 @@ export function StockScreenerPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingIndustry]);
-
-  // Note: Screener also reads URL hash params via StocksTab → pendingIndustry only;
-  // for richer hash params (region, market_cap...) we'd need a richer pendingQuery prop.
 
   return (
     <div className="space-y-4">

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye, Star, Check, Users, AlertCircle } from 'lucide-react';
+import {
+  Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye, Star, Check, Users, AlertCircle, Link2,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { getStockOpinion, getPeerComparison, StockOpinionResult, PeerComparisonResult } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
@@ -9,7 +11,6 @@ import { HistoryDropdown } from './HistoryDropdown';
 import { useWatchlist } from './useWatchlist';
 import { AnalysisSkeleton } from './AnalysisSkeleton';
 import { copyShareUrl, writeStocksHash } from './stocksUrlState';
-import { Link2 } from 'lucide-react';
 
 const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
   strong: { text: '強', color: 'bg-emerald-700/30 text-emerald-300 border-emerald-700' },
