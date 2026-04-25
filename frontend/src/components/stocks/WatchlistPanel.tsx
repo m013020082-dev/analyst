@@ -326,10 +326,29 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
       </div>
 
       {entries.length === 0 ? (
-        <div className="bg-gray-900 border border-gray-800 rounded-lg p-8 text-center">
+        <div className="bg-gray-900 border border-gray-800 rounded-lg p-6 text-center">
           <Star className="w-10 h-10 mx-auto mb-3 text-gray-700" />
           <div className="text-sm text-gray-500 mb-1">尚未加入任何自選股</div>
-          <div className="text-xs text-gray-600">在上方輸入代碼，或從「個股觀點」「篩選」結果加入</div>
+          <div className="text-xs text-gray-600 mb-4">快速加入熱門代碼，或從「個股觀點」「篩選」結果加入</div>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-w-2xl mx-auto">
+            {[
+              { ticker: 'aapl.us', label: 'AAPL', company: 'Apple' },
+              { ticker: 'msft.us', label: 'MSFT', company: 'Microsoft' },
+              { ticker: 'nvda.us', label: 'NVDA', company: 'Nvidia' },
+              { ticker: 'tsm.us', label: 'TSM', company: 'TSMC' },
+              { ticker: '2330', label: '2330', company: '台積電' },
+              { ticker: '0700.hk', label: '0700.hk', company: '騰訊' },
+            ].map((s) => (
+              <button
+                key={s.ticker}
+                onClick={() => add({ ticker: s.ticker, company: s.company, source: 'manual' })}
+                className="flex items-center justify-center gap-1 px-2.5 py-2 text-xs text-gray-300 bg-gray-800 hover:bg-yellow-900/20 hover:text-yellow-300 hover:border-yellow-800 border border-gray-700 rounded transition-colors"
+              >
+                <Plus className="w-3 h-3 opacity-60" />
+                <span className="font-mono">{s.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <>
