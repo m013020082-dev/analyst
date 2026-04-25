@@ -1,3 +1,27 @@
+## 📊 Stock Research Workbench（獨立股票/產業分析工具）
+
+This repository now also ships an **independent stock/industry research tool**, accessible at its own entry without Google login.
+
+**啟動：**
+
+```bash
+cd backend && npm install && npm run dev   # http://localhost:3001
+cd frontend && npm install && npm run dev  # http://localhost:5173
+```
+
+開瀏覽器：
+
+- **`http://localhost:5173/stocks.html`** — 獨立股票工具入口（推薦，不需 Google 登入）
+- 預設首頁仍是 Threads workbench（需 Google 登入；股票工具是其中一個 sub-tab）
+
+**功能總覽：** 五個 AI 分析面板（產業趨勢 / 研究候選名單 / 個股觀點 / 策略回測 / 技術指標）、自選股 watchlist、跨面板連動 pipeline、本機歷史紀錄、Markdown / Python 匯出、URL 分享連結、鍵盤快捷鍵 — 完整列表見 [STOCKS_CHANGELOG.md](STOCKS_CHANGELOG.md)。
+
+> ⚠️ **不構成投資建議**：所有 AI 產出僅為研究輔助與公開資訊整理。請自行查證、自負盈虧。
+
+Production build (`cd frontend && npm run build`) 同時產出 `dist/index.html` 與 `dist/stocks.html`。
+
+---
+
 # Threads Precision Engagement Workbench
 
 A full-stack web application for discovering, ranking, and crafting high-quality reply drafts for Threads posts. All engagement is manual — the tool never auto-posts.
