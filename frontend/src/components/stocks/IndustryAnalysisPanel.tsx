@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Search, Loader2, TrendingUp, AlertCircle, Eye, Layers } from 'lucide-react';
 import { analyzeIndustry, IndustryAnalysisResult } from '../../api/client';
+import { ExportButtons } from './ExportButtons';
+import { industryToMarkdown } from './exportUtils';
 
 const PRESET_INDUSTRIES = [
   'AI 基礎設施',
@@ -127,11 +129,17 @@ export function IndustryAnalysisPanel() {
       {result && (
         <div className="space-y-3">
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-semibold text-indigo-400">{result.industry}</h3>
-              <div className="text-xs text-gray-500">
-                {result.region} · 未來 {result.horizon_years} 年
+            <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
+              <div className="flex items-center gap-3">
+                <h3 className="text-sm font-semibold text-indigo-400">{result.industry}</h3>
+                <div className="text-xs text-gray-500">
+                  {result.region} · 未來 {result.horizon_years} 年
+                </div>
               </div>
+              <ExportButtons
+                markdown={industryToMarkdown(result)}
+                filename={`industry-${result.industry}`}
+              />
             </div>
             <p className="text-sm text-gray-300 leading-relaxed">{result.thesis}</p>
           </div>

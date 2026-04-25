@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { BarChart3, Loader2, FileSpreadsheet, Eye, ChevronDown, ChevronUp } from 'lucide-react';
 import { computeTechnicalIndicators, TechnicalIndicatorResult } from '../../api/client';
+import { ExportButtons } from './ExportButtons';
+import { indicatorsToMarkdown } from './exportUtils';
 
 const CHART_W = 600;
 const CHART_H = 140;
@@ -308,11 +310,17 @@ export function TechnicalIndicatorsPanel() {
       {result && (
         <div className="space-y-3">
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-cyan-400">計算結果</h3>
-              <span className="text-xs text-gray-500">
-                {result.count} 筆 · {result.date_range.start} ~ {result.date_range.end}
-              </span>
+            <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
+              <div className="flex items-center gap-3">
+                <h3 className="text-sm font-semibold text-cyan-400">計算結果</h3>
+                <span className="text-xs text-gray-500">
+                  {result.count} 筆 · {result.date_range.start} ~ {result.date_range.end}
+                </span>
+              </div>
+              <ExportButtons
+                markdown={indicatorsToMarkdown(result)}
+                filename={`indicators-${result.date_range.end}`}
+              />
             </div>
 
             <h4 className="text-xs font-semibold text-amber-400 mb-2 flex items-center gap-1.5">

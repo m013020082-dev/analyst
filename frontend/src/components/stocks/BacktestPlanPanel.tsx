@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, AlertTriangle, Database } from 'lucide-react';
 import { getBacktestPlan, BacktestPlanResult } from '../../api/client';
+import { ExportButtons } from './ExportButtons';
+import { backtestToMarkdown } from './exportUtils';
 
 const PRESET_STRATEGIES = [
   '營收月增率連續 3 個月 > 20% 且本益比 < 歷史 30 分位 → 進場',
@@ -121,7 +123,13 @@ export function BacktestPlanPanel() {
       {result && (
         <div className="space-y-3">
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-            <h4 className="text-xs font-semibold text-blue-400 mb-2">訊號定義</h4>
+            <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
+              <h4 className="text-xs font-semibold text-blue-400">訊號定義</h4>
+              <ExportButtons
+                markdown={backtestToMarkdown(result)}
+                filename={`backtest-${result.market.replace(/[\/\s]/g, '-')}`}
+              />
+            </div>
             <p className="text-sm text-gray-300 leading-relaxed">{result.signal_definition}</p>
             <div className="mt-2 text-xs text-gray-500">
               市場：{result.market} · 期間：{result.period}

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye } from 'lucide-react';
 import clsx from 'clsx';
 import { getStockOpinion, StockOpinionResult } from '../../api/client';
+import { ExportButtons } from './ExportButtons';
+import { opinionToMarkdown } from './exportUtils';
 
 const STRENGTH_LABEL: Record<string, { text: string; color: string }> = {
   strong: { text: '強', color: 'bg-emerald-700/30 text-emerald-300 border-emerald-700' },
@@ -118,9 +120,15 @@ export function StockOpinionPanel({ pendingCompany, onPendingConsumed }: StockOp
       {result && (
         <div className="space-y-3">
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-            <div className="flex items-baseline justify-between mb-2">
-              <h3 className="text-base font-semibold text-purple-400">{result.company}</h3>
-              {result.ticker && <span className="text-xs text-gray-500 font-mono">{result.ticker}</span>}
+            <div className="flex items-baseline justify-between mb-2 gap-3 flex-wrap">
+              <div className="flex items-baseline gap-3">
+                <h3 className="text-base font-semibold text-purple-400">{result.company}</h3>
+                {result.ticker && <span className="text-xs text-gray-500 font-mono">{result.ticker}</span>}
+              </div>
+              <ExportButtons
+                markdown={opinionToMarkdown(result)}
+                filename={`opinion-${result.company}`}
+              />
             </div>
             <h4 className="text-xs font-semibold text-gray-400 mb-1">商業模式</h4>
             <p className="text-sm text-gray-300 leading-relaxed">{result.business_model}</p>

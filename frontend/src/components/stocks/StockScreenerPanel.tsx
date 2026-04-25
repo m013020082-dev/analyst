@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Filter, Loader2, ListChecks, AlertOctagon, ArrowRight } from 'lucide-react';
 import { screenStocks, ScreenerResult } from '../../api/client';
+import { ExportButtons } from './ExportButtons';
+import { screenerToMarkdown } from './exportUtils';
 
 interface StockScreenerPanelProps {
   onDrillDownToOpinion?: (company: string) => void;
@@ -150,7 +152,13 @@ export function StockScreenerPanel({ onDrillDownToOpinion }: StockScreenerPanelP
       {result && (
         <div className="space-y-3">
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-            <h3 className="text-xs font-semibold text-gray-400 mb-2">研究方向</h3>
+            <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
+              <h3 className="text-xs font-semibold text-gray-400">研究方向</h3>
+              <ExportButtons
+                markdown={screenerToMarkdown(result)}
+                filename={`screener-${result.criteria.industry || 'broad'}`}
+              />
+            </div>
             <p className="text-sm text-gray-300 leading-relaxed">{result.framework_summary}</p>
           </div>
 
