@@ -84,6 +84,16 @@ export function useWatchlist() {
     });
   }, []);
 
+  const removeMany = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    setEntries((prev) => {
+      const next = prev.filter((e) => !idSet.has(e.id));
+      write(next);
+      return next;
+    });
+  }, []);
+
   const updateNote = useCallback((id: string, note: string) => {
     setEntries((prev) => {
       const next = prev.map((e) =>
@@ -165,5 +175,5 @@ export function useWatchlist() {
     []
   );
 
-  return { entries, add, remove, updateNote, clear, has, importEntries };
+  return { entries, add, remove, removeMany, updateNote, clear, has, importEntries };
 }

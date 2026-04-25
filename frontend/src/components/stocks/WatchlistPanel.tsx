@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Star, Plus, Trash2, X, Brain, BarChart3, StickyNote, Check, Download, Upload, Search, ArrowUpDown,
+  CheckSquare, Square,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useWatchlist, WatchlistEntry, WatchlistSource } from './useWatchlist';
@@ -51,7 +52,7 @@ interface Props {
 }
 
 export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
-  const { entries, add, remove, updateNote, clear, importEntries } = useWatchlist();
+  const { entries, add, remove, removeMany, updateNote, clear, importEntries } = useWatchlist();
   const [ticker, setTicker] = useState('');
   const [company, setCompany] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -60,6 +61,8 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>(() => readView());
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     writeView(sortKey);
@@ -98,6 +101,40 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
   }, [entries, query, sortKey]);
 
   const isFiltered = query.trim().length > 0;
+
+  const toggleSelectMode = () => {
+    setSelectMode((v) => !v);
+    setSelectedIds(new Set());
+  };
+
+  const toggleId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allVisibleSelected = visibleEntries.length > 0 && visibleEntries.every((e) => selectedIds.has(e.id));
+
+  const selectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const e of visibleEntries) next.add(e.id);
+      return next;
+    });
+  };
+
+  const deselectAll = () => setSelectedIds(new Set());
+
+  const deleteSelected = () => {
+    if (selectedIds.size === 0) return;
+    if (!confirm(`刪除 ${selectedIds.size} 筆選取的自選股？此動作無法還原。`)) return;
+    removeMany(Array.from(selectedIds));
+    setSelectedIds(new Set());
+    setSelectMode(false);
+  };
 
   const handleExport = () => {
     if (entries.length === 0) {
@@ -190,6 +227,21 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
             )}
           </h2>
           <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              onClick={toggleSelectMode}
+              disabled={entries.length === 0}
+              className={clsx(
+                'flex items-center gap-1 px-2.5 py-1 text-xs rounded border transition-colors',
+                selectMode
+                  ? 'text-yellow-200 bg-yellow-900/30 border-yellow-700 hover:bg-yellow-900/50'
+                  : 'text-gray-400 hover:text-yellow-300 bg-gray-800 hover:bg-gray-700 border-gray-700',
+                'disabled:opacity-40 disabled:cursor-not-allowed'
+              )}
+              title={selectMode ? '退出選取模式' : '進入選取模式（批次刪除）'}
+            >
+              <CheckSquare className="w-3 h-3" />
+              {selectMode ? '取消選取' : '選取'}
+            </button>
             <button
               onClick={handleExport}
               className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-400 hover:text-yellow-300 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 transition-colors"
@@ -319,6 +371,27 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
             </div>
           </div>
 
+          {selectMode && (
+            <div className="flex items-center gap-2 px-3 py-2 bg-yellow-900/10 border border-yellow-900 rounded text-xs">
+              <span className="text-yellow-200">已選取 {selectedIds.size} 筆</span>
+              <button
+                onClick={allVisibleSelected ? deselectAll : selectAllVisible}
+                className="text-yellow-300 hover:text-yellow-200 underline underline-offset-2"
+              >
+                {allVisibleSelected ? '取消全選' : `全選${isFiltered ? '（可見）' : ''}`}
+              </button>
+              {selectedIds.size > 0 && (
+                <button
+                  onClick={deleteSelected}
+                  className="ml-auto flex items-center gap-1 px-2.5 py-1 text-xs text-rose-200 bg-rose-900/30 hover:bg-rose-900/50 rounded border border-rose-800"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  刪除選取（{selectedIds.size}）
+                </button>
+              )}
+            </div>
+          )}
+
           {visibleEntries.length === 0 ? (
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-6 text-center text-xs text-gray-500">
               沒有符合「{query}」的條目。
@@ -334,15 +407,24 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
           {visibleEntries.map((entry, idx) => {
             const sLabel = SOURCE_LABEL[entry.source] || SOURCE_LABEL.manual;
             const isEditing = editingNoteId === entry.id;
+            const isSelected = selectedIds.has(entry.id);
             return (
               <div
                 key={entry.id}
+                onClick={selectMode ? () => toggleId(entry.id) : undefined}
                 className={clsx(
                   'group px-4 py-3 hover:bg-gray-800/40',
-                  idx > 0 && 'border-t border-gray-800'
+                  idx > 0 && 'border-t border-gray-800',
+                  selectMode && 'cursor-pointer',
+                  selectMode && isSelected && 'bg-yellow-900/15 hover:bg-yellow-900/20'
                 )}
               >
                 <div className="flex items-start gap-3">
+                  {selectMode && (
+                    <div className="pt-0.5 flex-shrink-0 text-yellow-400">
+                      {isSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4 text-gray-600" />}
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
                       {entry.ticker && (
@@ -381,6 +463,7 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
                   </div>
                 </div>
 
+                {!selectMode && (
                 <div className="mt-2 flex items-center gap-1.5 flex-wrap">
                   <button
                     onClick={() => onSendToOpinion(entry.company)}
@@ -420,6 +503,7 @@ export function WatchlistPanel({ onSendToOpinion, onSendToIndicators }: Props) {
                     <X className="w-3 h-3" />
                   </button>
                 </div>
+                )}
               </div>
             );
           })}
