@@ -728,6 +728,7 @@ export interface TechnicalIndicatorResult {
     histogram: (number | null)[];
   };
   closes: number[];
+  volumes: (number | null)[];
   dates: string[];
   observations: string[];
 }

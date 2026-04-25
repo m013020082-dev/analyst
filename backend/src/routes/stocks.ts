@@ -171,17 +171,24 @@ router.get('/fetch-prices', async (req: Request, res: Response) => {
     const cols = header.split(',');
     const dateIdx = cols.indexOf('date');
     const closeIdx = cols.indexOf('close');
+    const volumeIdx = cols.indexOf('volume');
     if (dateIdx < 0 || closeIdx < 0) {
       return res.status(502).json({ error: 'Stooq 欄位缺漏' });
     }
-    const out: string[] = ['date,close'];
+    const hasVolume = volumeIdx >= 0;
+    const out: string[] = [hasVolume ? 'date,close,volume' : 'date,close'];
     for (let i = 1; i < lines.length; i++) {
       const parts = lines[i].split(',');
       if (parts.length <= Math.max(dateIdx, closeIdx)) continue;
       const date = parts[dateIdx];
       const close = parts[closeIdx];
       if (!date || !close || close === 'N/D') continue;
-      out.push(`${date},${close}`);
+      if (hasVolume) {
+        const vol = (parts[volumeIdx] || '').trim();
+        out.push(`${date},${close},${vol && vol !== 'N/D' ? vol : ''}`);
+      } else {
+        out.push(`${date},${close}`);
+      }
     }
     if (out.length < 31) {
       return res

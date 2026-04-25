@@ -25,6 +25,7 @@ export interface TechnicalIndicatorResult {
     histogram: (number | null)[];
   };
   closes: number[];
+  volumes: (number | null)[];
   dates: string[];
   observations: string[];
 }
@@ -48,7 +49,12 @@ export function parsePriceCSV(csv: string): PricePoint[] {
     const date = parts[0];
     const close = Number(parts[1]);
     if (!date || Number.isNaN(close)) continue;
-    points.push({ date, close });
+    const point: PricePoint = { date, close };
+    if (parts.length >= 3 && parts[2]) {
+      const vol = Number(parts[2]);
+      if (!Number.isNaN(vol) && vol >= 0) point.volume = vol;
+    }
+    points.push(point);
   }
   // 確保按日期升冪
   points.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -188,6 +194,7 @@ export function computeIndicators(points: PricePoint[]): TechnicalIndicatorResul
     throw new Error('沒有有效的價格資料');
   }
   const closes = points.map((p) => p.close);
+  const volumes = points.map((p) => (typeof p.volume === 'number' ? p.volume : null));
   const dates = points.map((p) => p.date);
   const ma5 = simpleMA(closes, 5);
   const ma20 = simpleMA(closes, 20);
@@ -202,6 +209,7 @@ export function computeIndicators(points: PricePoint[]): TechnicalIndicatorResul
     rsi14,
     macd: macdResult,
     closes,
+    volumes,
     dates,
   };
 

@@ -190,6 +190,63 @@ function MacdChart({ result }: { result: TechnicalIndicatorResult }) {
   );
 }
 
+const VOL_H = 80;
+
+function VolumeChart({ result }: { result: TechnicalIndicatorResult }) {
+  const hasAny = result.volumes.some((v) => v !== null && v > 0);
+  if (!hasAny) return null;
+  const n = result.volumes.length;
+  const innerW = CHART_W - PAD_L - PAD_R;
+  const innerH = VOL_H - PAD_T - PAD_B;
+  const xStep = n > 1 ? innerW / (n - 1) : 0;
+  let vMax = 0;
+  for (const v of result.volumes) if (v !== null && v > vMax) vMax = v;
+  if (vMax <= 0) vMax = 1;
+  const yScale = (v: number) => PAD_T + innerH - (v / vMax) * innerH;
+  const baseY = PAD_T + innerH;
+  const barW = Math.max(1, xStep * 0.7);
+  const xt = xTicks(result.dates);
+  const formatVol = (v: number) => {
+    if (v >= 1e9) return `${(v / 1e9).toFixed(1)}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+    return `${v}`;
+  };
+  return (
+    <div className="bg-gray-900 border border-gray-800 rounded-lg p-3">
+      <div className="text-xs font-semibold text-gray-300 mb-1">成交量</div>
+      <svg viewBox={`0 0 ${CHART_W} ${VOL_H}`} preserveAspectRatio="none" className="w-full" style={{ height: VOL_H }}>
+        <line x1={PAD_L} x2={CHART_W - PAD_R} y1={baseY} y2={baseY} className="stroke-gray-800" strokeWidth={1} />
+        <text x={PAD_L - 4} y={PAD_T + 8} textAnchor="end" className="fill-gray-500" style={{ fontSize: 10 }}>
+          {formatVol(vMax)}
+        </text>
+        <text x={PAD_L - 4} y={baseY + 3} textAnchor="end" className="fill-gray-500" style={{ fontSize: 10 }}>
+          0
+        </text>
+        {result.volumes.map((v, i) => {
+          if (v === null || v <= 0) return null;
+          const x = PAD_L + i * xStep - barW / 2;
+          const y = yScale(v);
+          const height = Math.max(1, baseY - y);
+          const prev = result.closes[i - 1];
+          const cur = result.closes[i];
+          let color = '#9ca3af';
+          if (i > 0 && Number.isFinite(prev) && Number.isFinite(cur)) {
+            if (cur > prev) color = '#10b981';
+            else if (cur < prev) color = '#f43f5e';
+          }
+          return <rect key={i} x={x} y={y} width={barW} height={height} fill={color} opacity={0.65} />;
+        })}
+        {xt.map((t, i) => (
+          <text key={`x${i}`} x={t.x} y={VOL_H - 4} textAnchor="middle" className="fill-gray-500" style={{ fontSize: 10 }}>
+            {t.label}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 function ChartLegend() {
   const items: { label: string; color: string }[] = [
     { label: '收盤', color: '#e5e7eb' },
@@ -437,6 +494,7 @@ export function TechnicalIndicatorsPanel({
               <div className="px-3 pb-3 space-y-3 border-t border-gray-800 pt-3">
                 <PriceChart result={result} />
                 <ChartLegend />
+                <VolumeChart result={result} />
                 <RsiChart result={result} />
                 <MacdChart result={result} />
               </div>
