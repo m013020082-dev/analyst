@@ -12,6 +12,7 @@ import { BacktestPlanPanel } from './BacktestPlanPanel';
 import { TechnicalIndicatorsPanel } from './TechnicalIndicatorsPanel';
 import { WatchlistPanel } from './WatchlistPanel';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
+import { StocksDashboard } from './StocksDashboard';
 
 type SubTab = StockSubtab;
 
@@ -173,6 +174,8 @@ export function StocksTab() {
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex-shrink-0 px-4 pt-4">
         <StockDisclaimerBanner />
+
+        <StocksDashboard onJump={switchTab} />
 
         {showOnboarding && (
           <StocksOnboarding
