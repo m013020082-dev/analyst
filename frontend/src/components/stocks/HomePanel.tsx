@@ -137,7 +137,8 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
           <div className="flex items-center justify-between mb-1.5">
             <div className="text-[11px] text-gray-400 flex items-center gap-1.5">
               <Flame className="w-3 h-3 text-orange-400" />
-              今日推薦（依近 30 日報酬）
+              今日推薦
+              <span className="text-[10px] text-gray-400 font-normal ml-1">過去 30 日漲幅排名（非未來預測）</span>
               {suggestionsLoading && <Loader2 className="w-3 h-3 animate-spin text-gray-500" />}
             </div>
             <button
@@ -161,13 +162,13 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
                         ? 'bg-emerald-900/20 text-emerald-300 border-emerald-800 hover:bg-emerald-900/40'
                         : 'bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700'
                   )}
-                  title={`${s.sector} · 近 30 日 +${s.return_30d.toFixed(1)}%`}
+                  title={`${s.sector} · 過去 30 日 +${s.return_30d.toFixed(1)}%（非預測，是歷史漲幅）`}
                 >
                   <span className="font-mono font-semibold">{s.ticker}</span>
                   {s.name && s.name !== s.ticker && (
                     <span className="text-[11px] opacity-90">{s.name}</span>
                   )}
-                  <span className="text-[10px] opacity-70 font-mono">+{s.return_30d.toFixed(1)}%</span>
+                  <span className="text-[10px] opacity-70 font-mono">30D +{s.return_30d.toFixed(1)}%</span>
                 </button>
               ))}
             </div>

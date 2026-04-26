@@ -185,6 +185,8 @@ async function getSectorHeatmap() {
         return hit;
     const sectors = [];
     for (const [key, info] of Object.entries(strategyService_1.TW_UNIVERSES)) {
+        if (key === 'tw_all')
+            continue; // 全市場掃描用於 discover，不參與熱力圖分組
         // 並行抓每檔的 30D 報酬（concurrency 5）
         const concurrency = 5;
         const results = [];

@@ -295,7 +295,7 @@ function computeBBPosition(closes: number[], period = 20, mult = 2): number | nu
 }
 
 // 預設 universe（精選清單，避免一次掃太多檔）
-export const TW_UNIVERSES: Record<string, { label: string; tickers: string[] }> = {
+const TW_UNIVERSES_BASE: Record<string, { label: string; tickers: string[] }> = {
   tw_semi: {
     label: '台股半導體',
     tickers: ['2330', '2454', '3034', '3711', '2379', '3008', '6533', '8112', '5347', '6515', '3231', '2449'],
@@ -315,6 +315,38 @@ export const TW_UNIVERSES: Record<string, { label: string; tickers: string[] }> 
   tw_ai: {
     label: '台股 AI 受惠概念',
     tickers: ['2330', '2454', '3231', '2376', '3034', '2379', '6669', '6515', '8016', '3661'],
+  },
+};
+
+// 全市場掃描：加上額外大型 / 中型 / 熱門個股，去重後總計 ~80 檔
+const TW_BROAD_EXTRAS = [
+  // 航運
+  '2603', '2609', '2615',
+  // 生技醫療
+  '4174', '4128', '6446', '1722', '4904',
+  // 通訊網路
+  '4904', '3045', '3045',
+  // 觀光餐飲
+  '2727', '2723', '8454',
+  // 其他電子 / 中型權值
+  '6505', '2912', '2603', '2618', '5871', '2867',
+  // 半導體中下游 / 二線
+  '8046', '2401', '6442', '3293', '4958', '6488', '3293', '3105', '3596',
+  // ETF 龍頭可選；先不加
+];
+
+const TW_ALL_TICKERS = Array.from(
+  new Set([
+    ...Object.values(TW_UNIVERSES_BASE).flatMap((u) => u.tickers),
+    ...TW_BROAD_EXTRAS,
+  ])
+);
+
+export const TW_UNIVERSES: Record<string, { label: string; tickers: string[] }> = {
+  ...TW_UNIVERSES_BASE,
+  tw_all: {
+    label: `台股全市場掃描（約 ${TW_ALL_TICKERS.length} 檔，較慢）`,
+    tickers: TW_ALL_TICKERS,
   },
 };
 

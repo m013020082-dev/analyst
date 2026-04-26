@@ -213,6 +213,7 @@ export async function getSectorHeatmap(): Promise<SectorRow[]> {
 
   const sectors: SectorRow[] = [];
   for (const [key, info] of Object.entries(TW_UNIVERSES)) {
+    if (key === 'tw_all') continue; // 全市場掃描用於 discover，不參與熱力圖分組
     // 並行抓每檔的 30D 報酬（concurrency 5）
     const concurrency = 5;
     const results: { ticker: string; name: string; return_30d: number; close: number }[] = [];
