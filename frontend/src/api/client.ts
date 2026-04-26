@@ -904,6 +904,13 @@ export interface DiscoverRow {
   ticker: string;
   name?: string;
   industry?: string;
+  forecast?: {
+    expected_pct: number;
+    low_pct: number;
+    high_pct: number;
+    confidence: 'low' | 'medium' | 'high';
+    rationale: string;
+  };
   market: 'tw' | 'us' | 'unknown';
   latest_close: number | null;
   return_3m: number | null;

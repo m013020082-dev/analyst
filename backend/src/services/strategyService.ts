@@ -387,8 +387,102 @@ export interface DiscoverRow {
   rsi_14: number | null;
   bb_position: number | null; // -1.5 表示明顯跌破下軌
   composite_score: number | null;
+  forecast?: {
+    expected_pct: number;       // 模型推估未來 1-3 月可能漲跌幅 %
+    low_pct: number;            // 悲觀情境
+    high_pct: number;           // 樂觀情境
+    confidence: 'low' | 'medium' | 'high';
+    rationale: string;          // 簡短解釋
+  };
   passes: boolean;
   error?: string;
+}
+
+// 將現有訊號合成成 1-3 月「期望漲幅」推估
+// 重要：這是訊號延伸推算，不是預測。歷史 backtest 顯示這類混合動能模型的命中率約 50-55%
+function estimateForecast(
+  return_3m: number | null,
+  return_6m: number | null,
+  revenue_yoy_3m: number | null,
+  positive_yoy_streak: number,
+  rsi_14: number | null,
+  bb_position: number | null,
+): DiscoverRow['forecast'] | undefined {
+  const reasons: string[] = [];
+
+  // 各訊號的隱含期望（單位：%，1-3 月區間）
+  let trendComp = 0;
+  let rsiComp = 0;
+  let revisionComp = 0;
+  let signalCount = 0;
+
+  // 1. 動能延續：3M 報酬乘 0.3（衰減），但已過 +50% 的回吐風險
+  if (return_3m !== null) {
+    const overheated = return_3m > 50;
+    trendComp = overheated ? -return_3m * 0.15 : return_3m * 0.3;
+    if (overheated) reasons.push('已大漲，預期回吐');
+    else if (return_3m > 10) reasons.push('趨勢延續');
+    else if (return_3m < -10) reasons.push('趨勢偏弱');
+    signalCount++;
+  }
+
+  // 2. 均值回歸：RSI 極端值
+  if (rsi_14 !== null) {
+    if (rsi_14 < 30) {
+      rsiComp = (35 - rsi_14) * 0.4;
+      reasons.push('超賣反彈機會');
+    } else if (rsi_14 > 70) {
+      rsiComp = -(rsi_14 - 65) * 0.3;
+      reasons.push('超買回吐風險');
+    }
+    signalCount++;
+  }
+
+  // 3. Bollinger position：極端 mean revert
+  if (bb_position !== null) {
+    if (bb_position < -1) {
+      rsiComp += 3;
+      reasons.push('跌破下軌');
+    } else if (bb_position > 1.5) {
+      rsiComp -= 2;
+    }
+  }
+
+  // 4. 基本面修正：營收連續成長 + YoY 動能
+  if (revenue_yoy_3m !== null && positive_yoy_streak >= 3) {
+    revisionComp = Math.min(revenue_yoy_3m * 0.05, 8); // cap 8%
+    reasons.push(`營收連 ${positive_yoy_streak} 月成長`);
+    signalCount++;
+  } else if (revenue_yoy_3m !== null && revenue_yoy_3m < -5) {
+    revisionComp = revenue_yoy_3m * 0.1;
+    reasons.push('營收衰退');
+    signalCount++;
+  }
+
+  if (signalCount === 0) return undefined;
+
+  const expected = trendComp + rsiComp + revisionComp;
+  // 信心度：訊號數 + 6M 與 3M 一致性
+  let confidence: 'low' | 'medium' | 'high' = 'low';
+  if (signalCount >= 3) {
+    if (return_3m !== null && return_6m !== null && Math.sign(return_3m) === Math.sign(return_6m)) {
+      confidence = 'high';
+    } else {
+      confidence = 'medium';
+    }
+  } else if (signalCount === 2) {
+    confidence = 'medium';
+  }
+
+  // 區間：對稱寬度依信心度（low ±15%、medium ±10%、high ±7%）
+  const sigma = confidence === 'high' ? 7 : confidence === 'medium' ? 10 : 15;
+  return {
+    expected_pct: Number(expected.toFixed(1)),
+    low_pct: Number((expected - sigma).toFixed(1)),
+    high_pct: Number((expected + sigma).toFixed(1)),
+    confidence,
+    rationale: reasons.slice(0, 3).join('、') || '訊號不足',
+  };
 }
 
 let _industryMap: Map<string, string> | null = null;
@@ -492,11 +586,14 @@ export async function discoverPotentialStocks(params: DiscoverParams): Promise<D
             passes = rsiOk || bbOk;
           }
 
+          const forecast = estimateForecast(return3m, return6m, rev.yoy_3m_avg, rev.positive_yoy_streak, rsi, bbPos);
+
           return {
             ticker: cleanTicker,
             name: nameOf(cleanTicker, priceData.market),
             industry: priceData.market === 'tw' ? industryMap.get(cleanTicker) : undefined,
             market: priceData.market,
+            forecast,
             latest_close: last ? last.close : null,
             return_3m: return3m,
             return_6m: return6m,

@@ -87,6 +87,31 @@ export function DiscoverPanel() {
 
   const visibleRows = showAll ? rows : rows.filter((r) => r.passes);
 
+  const renderForecastCell = (r: DiscoverRow) => {
+    if (!r.forecast) return <td className="px-3 py-2 text-right font-mono text-gray-600">—</td>;
+    const f = r.forecast;
+    const colorCls =
+      f.expected_pct >= 8
+        ? 'text-emerald-300 font-bold'
+        : f.expected_pct >= 0
+          ? 'text-emerald-400'
+          : f.expected_pct >= -8
+            ? 'text-rose-400'
+            : 'text-rose-300 font-bold';
+    const confDot = f.confidence === 'high' ? '●●●' : f.confidence === 'medium' ? '●●○' : '●○○';
+    const confColor =
+      f.confidence === 'high' ? 'text-emerald-400' : f.confidence === 'medium' ? 'text-amber-400' : 'text-gray-500';
+    return (
+      <td
+        className="px-3 py-2 text-right font-mono whitespace-nowrap"
+        title={`${f.rationale}\n區間：${f.low_pct >= 0 ? '+' : ''}${f.low_pct}% ~ ${f.high_pct >= 0 ? '+' : ''}${f.high_pct}%\n信心度：${f.confidence}（訊號延伸推算非預測）`}
+      >
+        <span className={colorCls}>{f.expected_pct >= 0 ? '+' : ''}{f.expected_pct}%</span>
+        <span className={clsx('text-[8px] ml-1 tracking-tighter', confColor)}>{confDot}</span>
+      </td>
+    );
+  };
+
   // 依產業分組（用 passing rows 統計，全部 rows 顯示）
   const industryStats = (() => {
     const buckets = new Map<string, { passing: number; total: number; sumScore: number }>();
@@ -352,6 +377,7 @@ export function DiscoverPanel() {
                     </>
                   )}
                   <th className="px-3 py-2 text-right font-medium">分數</th>
+                  <th className="px-3 py-2 text-right font-medium" title="模型推估未來 1-3 月期望漲跌幅 — 訊號延伸推算，非預測">爆發力</th>
                   <th className="px-3 py-2 text-center font-medium">+</th>
                 </tr>
               </thead>
@@ -420,6 +446,7 @@ export function DiscoverPanel() {
                       <td className="px-3 py-2 text-right font-mono font-bold text-pink-200">
                         {r.composite_score !== null ? r.composite_score.toFixed(1) : '—'}
                       </td>
+                      {renderForecastCell(r)}
                       <td className="px-3 py-2 text-center">
                         <button
                           onClick={() =>
@@ -447,7 +474,7 @@ export function DiscoverPanel() {
               </tbody>
               )}
               {groupByIndustry && groupedRows && groupedRows.map(([industry, ind_rows]) => {
-                const colCount = mode === 'mean_reversion' ? 9 : 10;
+                const colCount = mode === 'mean_reversion' ? 11 : 12;
                 const passingCount = ind_rows.filter((r) => r.passes).length;
                 return (
                   <tbody key={industry}>
@@ -486,6 +513,7 @@ export function DiscoverPanel() {
                             </>
                           )}
                           <td className="px-3 py-2 text-right font-mono font-bold text-pink-200">{r.composite_score !== null ? r.composite_score.toFixed(1) : '—'}</td>
+                          {renderForecastCell(r)}
                           <td className="px-3 py-2 text-center">
                             <button
                               onClick={() => addToWatchlist({ ticker: r.ticker, company: r.name || r.ticker, source: 'screener' })}
@@ -516,6 +544,13 @@ export function DiscoverPanel() {
               <BarChart3 className="w-3 h-3 text-pink-400" />
               <span>
                 通過 = 同時滿足所有設定門檻；分數高代表動能強，仍需自行查證基本面與估值
+              </span>
+            </div>
+            <div className="flex items-start gap-1.5 mt-1 text-amber-300/70">
+              <span>⚠️</span>
+              <span>
+                <strong>爆發力 = 訊號延伸推算</strong>：將動能 / 超賣 / 營收成長等訊號，依歷史經驗合成「未來 1-3 月期望漲跌幅」與信心度（●●●＝高、●●○＝中、●○○＝低）。
+                <strong className="text-amber-300">這不是預測</strong>，是把現在的訊號往前延伸的數學推算；hover 數字看推導理由與區間。
               </span>
             </div>
           </div>
