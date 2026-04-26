@@ -4,7 +4,7 @@
  * 共用 fetchTaiwanStockPrice / fmpHistoricalPrice 抓資料，純函式計算 metrics。
  */
 
-import { fetchTaiwanStockPrice, fetchUSStockPrice, fetchMonthRevenue, PriceRow } from './finmindService';
+import { fetchTaiwanStockPrice, fetchUSStockPrice, fetchMonthRevenue, fetchTaiwanStockInfo, PriceRow } from './finmindService';
 import { fmpHistoricalPrice, FmpHistoricalLight } from './fmpService';
 import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 
@@ -376,6 +376,7 @@ function computeRevenueScore(rows: { date: string; revenue: number; revenue_year
 export interface DiscoverRow {
   ticker: string;
   name?: string;
+  industry?: string;
   market: 'tw' | 'us' | 'unknown';
   latest_close: number | null;
   return_3m: number | null;
@@ -388,6 +389,28 @@ export interface DiscoverRow {
   composite_score: number | null;
   passes: boolean;
   error?: string;
+}
+
+let _industryMap: Map<string, string> | null = null;
+let _industryMapAt = 0;
+const INDUSTRY_TTL_MS = 24 * 60 * 60 * 1000;
+
+async function getTwIndustryMap(): Promise<Map<string, string>> {
+  if (_industryMap && Date.now() - _industryMapAt < INDUSTRY_TTL_MS) return _industryMap;
+  try {
+    const all = await fetchTaiwanStockInfo();
+    const map = new Map<string, string>();
+    for (const r of all) {
+      if (r.stock_id && r.industry_category && r.industry_category !== '-') {
+        map.set(r.stock_id, r.industry_category);
+      }
+    }
+    _industryMap = map;
+    _industryMapAt = Date.now();
+    return map;
+  } catch {
+    return _industryMap || new Map();
+  }
 }
 
 export interface DiscoverParams {
@@ -405,6 +428,9 @@ export async function discoverPotentialStocks(params: DiscoverParams): Promise<D
   const min_streak = params.min_streak ?? 2;
   const min_price_3m = params.min_price_3m ?? 5;
   const min_price_6m = params.min_price_6m ?? 0;
+
+  // 預抓產業類別 map（FinMind TaiwanStockInfo，24h 快取）
+  const industryMap = await getTwIndustryMap();
 
   // 用 Promise.all 但並行限制（每次最多 5 個）
   const concurrency = 5;
@@ -469,6 +495,7 @@ export async function discoverPotentialStocks(params: DiscoverParams): Promise<D
           return {
             ticker: cleanTicker,
             name: nameOf(cleanTicker, priceData.market),
+            industry: priceData.market === 'tw' ? industryMap.get(cleanTicker) : undefined,
             market: priceData.market,
             latest_close: last ? last.close : null,
             return_3m: return3m,

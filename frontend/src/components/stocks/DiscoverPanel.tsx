@@ -32,6 +32,7 @@ export function DiscoverPanel() {
   const [rows, setRows] = useState<DiscoverRow[]>([]);
   const [meta, setMeta] = useState<{ total: number; passing: number } | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [groupByIndustry, setGroupByIndustry] = useState(false);
 
   const { add: addToWatchlist, has: hasInWatchlist } = useWatchlist();
 
@@ -85,6 +86,43 @@ export function DiscoverPanel() {
   };
 
   const visibleRows = showAll ? rows : rows.filter((r) => r.passes);
+
+  // 依產業分組（用 passing rows 統計，全部 rows 顯示）
+  const industryStats = (() => {
+    const buckets = new Map<string, { passing: number; total: number; sumScore: number }>();
+    for (const r of rows) {
+      const key = r.industry || '其他 / 未分類';
+      const b = buckets.get(key) || { passing: 0, total: 0, sumScore: 0 };
+      b.total++;
+      if (r.passes) b.passing++;
+      if (typeof r.composite_score === 'number') b.sumScore += r.composite_score;
+      buckets.set(key, b);
+    }
+    return Array.from(buckets.entries())
+      .map(([industry, b]) => ({
+        industry,
+        passing: b.passing,
+        total: b.total,
+        avgScore: b.total > 0 ? b.sumScore / b.total : 0,
+      }))
+      .sort((a, b) => (b.passing - a.passing) || (b.avgScore - a.avgScore));
+  })();
+
+  const groupedRows = (() => {
+    if (!groupByIndustry) return null;
+    const map = new Map<string, typeof visibleRows>();
+    for (const r of visibleRows) {
+      const key = r.industry || '其他 / 未分類';
+      const arr = map.get(key) || [];
+      arr.push(r);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).sort((a, b) => {
+      const aPassing = a[1].filter((r) => r.passes).length;
+      const bPassing = b[1].filter((r) => r.passes).length;
+      return bPassing - aPassing || b[1].length - a[1].length;
+    });
+  })();
 
   return (
     <div className="space-y-4">
@@ -250,12 +288,44 @@ export function DiscoverPanel() {
               掃描結果：{meta.passing} / {meta.total} 檔通過篩選
             </h3>
             <button
+              onClick={() => setGroupByIndustry(!groupByIndustry)}
+              className={clsx(
+                'text-[11px] px-2 py-0.5 rounded border transition-colors',
+                groupByIndustry
+                  ? 'bg-pink-900/40 border-pink-700 text-pink-200'
+                  : 'border-gray-700 text-gray-400 hover:border-pink-700 hover:text-pink-300'
+              )}
+            >
+              {groupByIndustry ? '✓ 依產業分組' : '依產業分組'}
+            </button>
+            <button
               onClick={() => setShowAll(!showAll)}
               className="text-[11px] text-pink-400 hover:text-pink-300 underline underline-offset-2"
             >
               {showAll ? '只看通過的' : '顯示全部'}
             </button>
           </div>
+
+          {industryStats.length > 1 && (
+            <div className="px-4 py-2 border-b border-gray-800 flex flex-wrap gap-1.5 bg-gray-900/40">
+              <span className="text-[11px] text-gray-500 mr-1">產業分布：</span>
+              {industryStats.slice(0, 12).map((s) => (
+                <span
+                  key={s.industry}
+                  title={`平均分數 ${s.avgScore.toFixed(1)}`}
+                  className={clsx(
+                    'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border',
+                    s.passing > 0
+                      ? 'bg-emerald-900/20 border-emerald-800 text-emerald-200'
+                      : 'bg-gray-800 border-gray-700 text-gray-400'
+                  )}
+                >
+                  {s.industry}
+                  <span className="font-mono opacity-75">{s.passing}/{s.total}</span>
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -285,6 +355,7 @@ export function DiscoverPanel() {
                   <th className="px-3 py-2 text-center font-medium">+</th>
                 </tr>
               </thead>
+              {!groupByIndustry && (
               <tbody>
                 {visibleRows.map((r, i) => {
                   const inList = hasInWatchlist(r.ticker, r.ticker);
@@ -374,6 +445,63 @@ export function DiscoverPanel() {
                   );
                 })}
               </tbody>
+              )}
+              {groupByIndustry && groupedRows && groupedRows.map(([industry, ind_rows]) => {
+                const colCount = mode === 'mean_reversion' ? 9 : 10;
+                const passingCount = ind_rows.filter((r) => r.passes).length;
+                return (
+                  <tbody key={industry}>
+                    <tr className="bg-gray-800/70 border-t-2 border-pink-900/50">
+                      <td colSpan={colCount} className="px-3 py-1.5 text-[11px] text-pink-300 font-semibold sticky">
+                        ▸ {industry} <span className="text-gray-500 font-normal ml-2">{passingCount}/{ind_rows.length} 通過</span>
+                      </td>
+                    </tr>
+                    {ind_rows.map((r, i) => {
+                      const inList = hasInWatchlist(r.ticker, r.ticker);
+                      return (
+                        <tr key={r.ticker} className={clsx(
+                          'border-t border-gray-800 text-gray-300 hover:bg-gray-800/50',
+                          !r.passes && 'opacity-50'
+                        )}>
+                          <td className="px-3 py-2 text-gray-500 font-mono">{i + 1}</td>
+                          <td className="px-3 py-2 text-center">
+                            {r.passes ? <Check className="w-3.5 h-3.5 text-emerald-400 inline" /> : <X className="w-3.5 h-3.5 text-gray-600 inline" />}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-pink-300">{r.ticker}</td>
+                          <td className="px-3 py-2 text-gray-200">{r.name || '—'}</td>
+                          <td className="px-3 py-2 text-right font-mono">{r.latest_close ?? '—'}</td>
+                          {mode !== 'mean_reversion' && (
+                            <>
+                              <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.revenue_yoy_3m))}>{fmt(r.revenue_yoy_3m)}</td>
+                              <td className="px-3 py-2 text-right font-mono text-gray-400">{r.positive_yoy_streak}m</td>
+                              <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_3m))}>{fmt(r.return_3m)}</td>
+                              <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_6m))}>{fmt(r.return_6m)}</td>
+                            </>
+                          )}
+                          {mode === 'mean_reversion' && (
+                            <>
+                              <td className={clsx('px-3 py-2 text-right font-mono', r.rsi_14 === null ? 'text-gray-500' : r.rsi_14 < 30 ? 'text-emerald-300 font-bold' : r.rsi_14 < 40 ? 'text-emerald-400' : r.rsi_14 > 70 ? 'text-rose-400' : 'text-gray-300')}>{r.rsi_14 !== null ? r.rsi_14.toFixed(1) : '—'}</td>
+                              <td className={clsx('px-3 py-2 text-right font-mono', r.bb_position === null ? 'text-gray-500' : r.bb_position < -1 ? 'text-emerald-300 font-bold' : r.bb_position < -0.5 ? 'text-emerald-400' : r.bb_position > 1 ? 'text-rose-300 font-bold' : r.bb_position > 0.5 ? 'text-rose-400' : 'text-gray-300')}>{r.bb_position !== null ? `${r.bb_position >= 0 ? '+' : ''}${r.bb_position.toFixed(2)}` : '—'}</td>
+                              <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_3m))}>{fmt(r.return_3m)}</td>
+                            </>
+                          )}
+                          <td className="px-3 py-2 text-right font-mono font-bold text-pink-200">{r.composite_score !== null ? r.composite_score.toFixed(1) : '—'}</td>
+                          <td className="px-3 py-2 text-center">
+                            <button
+                              onClick={() => addToWatchlist({ ticker: r.ticker, company: r.name || r.ticker, source: 'screener' })}
+                              disabled={inList}
+                              className={clsx('p-1 rounded transition-colors', inList ? 'text-yellow-400 cursor-default' : 'text-gray-500 hover:text-yellow-300')}
+                              title={inList ? '已收藏' : '加入自選股'}
+                            >
+                              <Star className={clsx('w-3 h-3', inList && 'fill-current')} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                );
+              })}
             </table>
           </div>
 

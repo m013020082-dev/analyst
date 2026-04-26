@@ -307,12 +307,36 @@ function computeRevenueScore(rows) {
         positive_yoy_streak: streak,
     };
 }
+let _industryMap = null;
+let _industryMapAt = 0;
+const INDUSTRY_TTL_MS = 24 * 60 * 60 * 1000;
+async function getTwIndustryMap() {
+    if (_industryMap && Date.now() - _industryMapAt < INDUSTRY_TTL_MS)
+        return _industryMap;
+    try {
+        const all = await (0, finmindService_1.fetchTaiwanStockInfo)();
+        const map = new Map();
+        for (const r of all) {
+            if (r.stock_id && r.industry_category && r.industry_category !== '-') {
+                map.set(r.stock_id, r.industry_category);
+            }
+        }
+        _industryMap = map;
+        _industryMapAt = Date.now();
+        return map;
+    }
+    catch {
+        return _industryMap || new Map();
+    }
+}
 async function discoverPotentialStocks(params) {
     const { tickers, mode } = params;
     const min_yoy = params.min_yoy ?? 10;
     const min_streak = params.min_streak ?? 2;
     const min_price_3m = params.min_price_3m ?? 5;
     const min_price_6m = params.min_price_6m ?? 0;
+    // 預抓產業類別 map（FinMind TaiwanStockInfo，24h 快取）
+    const industryMap = await getTwIndustryMap();
     // 用 Promise.all 但並行限制（每次最多 5 個）
     const concurrency = 5;
     const results = [];
@@ -380,6 +404,7 @@ async function discoverPotentialStocks(params) {
                 return {
                     ticker: cleanTicker,
                     name: nameOf(cleanTicker, priceData.market),
+                    industry: priceData.market === 'tw' ? industryMap.get(cleanTicker) : undefined,
                     market: priceData.market,
                     latest_close: last ? last.close : null,
                     return_3m: return3m,

@@ -903,6 +903,7 @@ export type DiscoverMode = 'revenue_growth' | 'price_momentum' | 'dual' | 'mean_
 export interface DiscoverRow {
   ticker: string;
   name?: string;
+  industry?: string;
   market: 'tw' | 'us' | 'unknown';
   latest_close: number | null;
   return_3m: number | null;
