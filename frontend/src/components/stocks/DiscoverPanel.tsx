@@ -107,6 +107,7 @@ export function DiscoverPanel() {
         title={`${f.rationale}\n區間：${f.low_pct >= 0 ? '+' : ''}${f.low_pct}% ~ ${f.high_pct >= 0 ? '+' : ''}${f.high_pct}%\n信心度：${f.confidence}（訊號延伸推算非預測）`}
       >
         <span className={colorCls}>{f.expected_pct >= 0 ? '+' : ''}{f.expected_pct}%</span>
+        <span className="text-[9px] text-gray-500 ml-0.5">/1-3M</span>
         <span className={clsx('text-[8px] ml-1 tracking-tighter', confColor)}>{confDot}</span>
       </td>
     );
@@ -377,7 +378,7 @@ export function DiscoverPanel() {
                     </>
                   )}
                   <th className="px-3 py-2 text-right font-medium">分數</th>
-                  <th className="px-3 py-2 text-right font-medium" title="模型推估未來 1-3 月期望漲跌幅 — 訊號延伸推算，非預測">爆發力</th>
+                  <th className="px-3 py-2 text-right font-medium" title="模型推估未來 1-3 月期望漲跌幅 — 訊號延伸推算，非預測">爆發力 (1-3M)</th>
                   <th className="px-3 py-2 text-center font-medium">+</th>
                 </tr>
               </thead>
