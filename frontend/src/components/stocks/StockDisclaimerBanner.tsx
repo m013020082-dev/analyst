@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { Info, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { Info, ChevronDown, ChevronUp } from 'lucide-react';
 
 const KEY = 'stock_disclaimer_collapsed';
 
-const BOUNDARIES = [
-  '不給目標價',
-  '不點名買賣',
-  '不保證報酬',
-  '不取代財報查證',
-  '不預測市場走勢',
+interface Limit {
+  feature: string;
+  caveat: string;
+}
+
+const LIMITS: Limit[] = [
+  { feature: '目標價', caveat: 'AI 估的，依據是它記得的 EPS / 倍數，數字可能過時' },
+  { feature: '買賣評等', caveat: 'AI 的方向性意見，不是研究報告等級的買賣訊號' },
+  { feature: '報酬情境', caveat: '情境推算，不是保證；極端事件不在分布裡' },
+  { feature: '財報摘要', caveat: 'AI 訓練截止前的記憶值，最新數字請查官方公告' },
+  { feature: '走勢方向', caveat: '基於催化劑邏輯，不是價格預測；事件型風險難以量化' },
 ];
 
 export function StockDisclaimerBanner() {
@@ -38,19 +43,10 @@ export function StockDisclaimerBanner() {
         onClick={toggle}
         className="w-full flex items-center gap-2 px-3 py-2 text-gray-300 hover:bg-gray-800/40 transition-colors"
       >
-        <Info className="w-3.5 h-3.5 flex-shrink-0 text-gray-500" />
-        <span className="text-xs font-semibold flex-1 text-left">AI 觀點 — 工具邊界</span>
-        <div className="hidden md:flex items-center gap-1.5 flex-wrap mr-2">
-          {BOUNDARIES.map((b) => (
-            <span
-              key={b}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-rose-300 bg-rose-900/20 border border-rose-900/50 rounded"
-            >
-              <X className="w-2.5 h-2.5" />
-              {b}
-            </span>
-          ))}
-        </div>
+        <Info className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
+        <span className="text-xs font-semibold flex-1 text-left">
+          AI 會給目標價 / 買賣評等 / 報酬情境 / 財報摘要 / 走勢方向 — 但你需要知道每個的可信度
+        </span>
         {collapsed ? (
           <ChevronDown className="w-4 h-4 flex-shrink-0 text-gray-500" />
         ) : (
@@ -59,29 +55,18 @@ export function StockDisclaimerBanner() {
       </button>
 
       {!collapsed && (
-        <div className="px-3 pb-3 pt-1 text-xs text-gray-400 leading-relaxed border-t border-gray-800/60 space-y-2">
-          <div className="flex flex-wrap gap-1.5 md:hidden pt-1">
-            {BOUNDARIES.map((b) => (
-              <span
-                key={b}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-rose-300 bg-rose-900/20 border border-rose-900/50 rounded"
-              >
-                <X className="w-2.5 h-2.5" />
-                {b}
+        <div className="px-3 pb-3 pt-2 border-t border-gray-800/60 space-y-1.5">
+          {LIMITS.map((l) => (
+            <div key={l.feature} className="flex items-start gap-2 text-[11px]">
+              <span className="px-1.5 py-0.5 bg-amber-900/30 text-amber-300 border border-amber-900 rounded font-mono flex-shrink-0">
+                {l.feature}
               </span>
-            ))}
+              <span className="text-gray-400 leading-relaxed">{l.caveat}</span>
+            </div>
+          ))}
+          <div className="pt-1 text-[11px] text-gray-500 leading-relaxed">
+            AI 不能取代你查財報、不能保證報酬。把它當「先快速形成假設，再去查證」的入口。
           </div>
-          <p className="pt-1">
-            這個工具會給<strong className="text-gray-200">明確的方向性觀點</strong>（看多/看空/中性）、估值區間與選股邏輯。
-            上面那 5 條是 AI <strong className="text-rose-300">做不到的事</strong>，請使用者自行：
-          </p>
-          <ul className="ml-4 list-disc space-y-0.5 text-[11px]">
-            <li>具體價位 / 進出場點 — 自行依即時行情判斷</li>
-            <li>買賣決策 — 工具是研究輔助，不替你下單</li>
-            <li>報酬保證 — 市場上不存在這種事</li>
-            <li>最新財報 / 即時股價 — AI 訓練資料有截止日，請查官方公告</li>
-            <li>市場走勢預測 — AI 不會預測，技術指標只是歷史變換</li>
-          </ul>
         </div>
       )}
     </div>
