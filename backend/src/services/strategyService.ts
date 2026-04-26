@@ -63,6 +63,7 @@ async function fetchDailyCloses(ticker: string, days: number): Promise<{
 export interface MomentumRow {
   ticker: string;
   symbol: string;
+  name?: string;
   market: 'tw' | 'us' | 'unknown';
   latest_date: string | null;
   latest_close: number | null;
@@ -104,6 +105,25 @@ function returnYTD(rows: DailyClose[]): number | null {
   return ((last.close - baseline.close) / baseline.close) * 100;
 }
 
+// 從 eventService 來避免循環依賴：定義在這裡
+const TW_NAME_LOCAL: Record<string, string> = {
+  '2330': '台積電', '2454': '聯發科', '3034': '聯詠', '3711': '日月光投控', '2379': '瑞昱',
+  '3008': '大立光', '6533': '晶心科', '8112': '至上', '5347': '世界', '6515': '穎崴',
+  '3231': '緯創', '2449': '京元電子', '2317': '鴻海', '2354': '鴻準', '2382': '廣達',
+  '2308': '台達電', '2412': '中華電', '3017': '奇鋐', '2376': '技嘉', '2353': '宏碁',
+  '3037': '欣興', '2474': '可成', '4938': '和碩', '6669': '緯穎', '2882': '國泰金',
+  '2881': '富邦金', '2891': '中信金', '2884': '玉山金', '2886': '兆豐金', '2885': '元大金',
+  '2890': '永豐金', '5880': '合庫金', '2887': '台新金', '2892': '第一金', '1101': '台泥',
+  '1216': '統一', '1301': '台塑', '1303': '南亞', '2002': '中鋼', '2105': '正新',
+  '2204': '中華', '2912': '統一超', '9904': '寶成', '2207': '和泰車', '8016': '矽創',
+  '3661': '世芯-KY',
+};
+
+function nameOf(ticker: string, market: string): string | undefined {
+  if (market === 'tw') return TW_NAME_LOCAL[ticker];
+  return undefined;
+}
+
 export async function computeMomentum(tickers: string[]): Promise<MomentumRow[]> {
   const out = await Promise.all(
     tickers.map(async (ticker) => {
@@ -127,6 +147,7 @@ export async function computeMomentum(tickers: string[]): Promise<MomentumRow[]>
         return {
           ticker,
           symbol,
+          name: nameOf(symbol, market),
           market,
           latest_date: last.date,
           latest_close: last.close,
@@ -336,6 +357,7 @@ function computeRevenueScore(rows: { date: string; revenue: number; revenue_year
 
 export interface DiscoverRow {
   ticker: string;
+  name?: string;
   market: 'tw' | 'us' | 'unknown';
   latest_close: number | null;
   return_3m: number | null;
@@ -428,6 +450,7 @@ export async function discoverPotentialStocks(params: DiscoverParams): Promise<D
 
           return {
             ticker: cleanTicker,
+            name: nameOf(cleanTicker, priceData.market),
             market: priceData.market,
             latest_close: last ? last.close : null,
             return_3m: return3m,

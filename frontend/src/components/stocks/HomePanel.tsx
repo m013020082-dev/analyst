@@ -13,7 +13,7 @@ import { StockSubtab } from './stocksUrlState';
 
 interface Props {
   onJumpTab: (tab: StockSubtab) => void;
-  onAnalyzeTicker: (ticker: string) => void;
+  onAnalyzeTicker: (input: { ticker?: string; company: string }) => void;
 }
 
 interface ActionCard {
@@ -73,8 +73,9 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
   const taiex = macro?.indicators.find((i) => i.symbol === 'TAIEX');
 
   const handleSearch = () => {
-    if (searchTicker.trim()) {
-      onAnalyzeTicker(searchTicker.trim());
+    const t = searchTicker.trim();
+    if (t) {
+      onAnalyzeTicker({ company: t });
       setSearchTicker('');
     }
   };
@@ -83,7 +84,14 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
   const suggestions = (() => {
     const seen = new Set<string>();
     const all = sectors
-      .flatMap((s) => s.top.map((t) => ({ ticker: t.ticker, return_30d: t.return_30d, sector: s.label })))
+      .flatMap((s) =>
+        s.top.map((t) => ({
+          ticker: t.ticker,
+          name: t.name,
+          return_30d: t.return_30d,
+          sector: s.label,
+        }))
+      )
       .sort((a, b) => b.return_30d - a.return_30d);
     const out: typeof all = [];
     for (const s of all) {
@@ -144,9 +152,9 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
               {suggestions.map((s) => (
                 <button
                   key={s.ticker}
-                  onClick={() => onAnalyzeTicker(s.ticker)}
+                  onClick={() => onAnalyzeTicker({ ticker: s.ticker, company: s.name && s.name !== s.ticker ? s.name : s.ticker })}
                   className={clsx(
-                    'flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs transition-colors',
+                    'flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs transition-colors',
                     s.return_30d >= 30
                       ? 'bg-emerald-900/30 text-emerald-200 border-emerald-700 hover:bg-emerald-900/50'
                       : s.return_30d >= 15
@@ -156,7 +164,10 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
                   title={`${s.sector} · 近 30 日 +${s.return_30d.toFixed(1)}%`}
                 >
                   <span className="font-mono font-semibold">{s.ticker}</span>
-                  <span className="text-[10px] opacity-80">+{s.return_30d.toFixed(1)}%</span>
+                  {s.name && s.name !== s.ticker && (
+                    <span className="text-[11px] opacity-90">{s.name}</span>
+                  )}
+                  <span className="text-[10px] opacity-70 font-mono">+{s.return_30d.toFixed(1)}%</span>
                 </button>
               ))}
             </div>
@@ -262,7 +273,7 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
               {watchlist.slice(0, 5).map((e) => (
                 <button
                   key={e.id}
-                  onClick={() => onAnalyzeTicker(e.ticker || e.company)}
+                  onClick={() => onAnalyzeTicker({ ticker: e.ticker, company: e.company })}
                   className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-gray-800/60 rounded transition-colors text-left"
                 >
                   {e.ticker && <span className="font-mono text-xs text-yellow-300">{e.ticker}</span>}

@@ -836,6 +836,7 @@ export async function getFmpSummary(ticker: string): Promise<{ summary: USStockS
 export interface MomentumRow {
   ticker: string;
   symbol: string;
+  name?: string;
   market: 'tw' | 'us' | 'unknown';
   latest_date: string | null;
   latest_close: number | null;
@@ -900,6 +901,7 @@ export type DiscoverMode = 'revenue_growth' | 'price_momentum' | 'dual' | 'mean_
 
 export interface DiscoverRow {
   ticker: string;
+  name?: string;
   market: 'tw' | 'us' | 'unknown';
   latest_close: number | null;
   return_3m: number | null;
@@ -983,8 +985,8 @@ export interface SectorRow {
   label: string;
   count: number;
   avg_return_30d: number | null;
-  top: { ticker: string; return_30d: number; close: number }[];
-  bottom: { ticker: string; return_30d: number; close: number }[];
+  top: { ticker: string; name: string; return_30d: number; close: number }[];
+  bottom: { ticker: string; name: string; return_30d: number; close: number }[];
 }
 
 export async function getSectorHeatmap(): Promise<{ sectors: SectorRow[] }> {

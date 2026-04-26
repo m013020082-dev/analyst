@@ -367,17 +367,17 @@ export function StocksTab() {
           {subTab === 'home' && (
             <HomePanel
               onJumpTab={(tab) => setSubTab(tab)}
-              onAnalyzeTicker={(ticker) => {
+              onAnalyzeTicker={(input) => {
                 setAdvancedMode(true);
                 setSubTab('opinion');
-                // 純數字 → ticker；其他 → 公司名 + ticker
-                const isTW = /^\d{4,6}$/.test(ticker.replace(/\.tw$/i, ''));
-                const isUS = /^[A-Za-z\.\-]{1,8}$/.test(ticker.replace(/\.us$/i, ''));
-                if (isTW || isUS) {
-                  setPendingOpinionCompany(ticker);
-                  setPendingOpinionTicker(ticker);
-                } else {
-                  setPendingOpinionCompany(ticker);
+                const t = (input.ticker || input.company).trim();
+                const isTW = /^\d{4,6}$/.test(t.replace(/\.tw$/i, ''));
+                const isUS = /^[A-Za-z\.\-]{1,8}$/.test(t.replace(/\.us$/i, ''));
+                setPendingOpinionCompany(input.company);
+                if (input.ticker && (isTW || isUS)) {
+                  setPendingOpinionTicker(input.ticker);
+                } else if (isTW || isUS) {
+                  setPendingOpinionTicker(t);
                 }
               }}
             />

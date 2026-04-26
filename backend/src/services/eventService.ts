@@ -162,8 +162,34 @@ export interface SectorRow {
   label: string;
   count: number;
   avg_return_30d: number | null;
-  top: { ticker: string; return_30d: number; close: number }[];
-  bottom: { ticker: string; return_30d: number; close: number }[];
+  top: { ticker: string; name: string; return_30d: number; close: number }[];
+  bottom: { ticker: string; name: string; return_30d: number; close: number }[];
+}
+
+// 台股代碼 → 公司中文名
+const TW_NAME_MAP: Record<string, string> = {
+  // 半導體
+  '2330': '台積電', '2454': '聯發科', '3034': '聯詠', '3711': '日月光投控', '2379': '瑞昱',
+  '3008': '大立光', '6533': '晶心科', '8112': '至上', '5347': '世界', '6515': '穎崴',
+  '3231': '緯創', '2449': '京元電子',
+  // 電子
+  '2317': '鴻海', '2354': '鴻準', '2382': '廣達', '2308': '台達電', '2412': '中華電',
+  '3017': '奇鋐', '2376': '技嘉', '2353': '宏碁', '3037': '欣興', '2474': '可成',
+  '4938': '和碩', '6669': '緯穎',
+  // 金融
+  '2882': '國泰金', '2881': '富邦金', '2891': '中信金', '2884': '玉山金', '2886': '兆豐金',
+  '2885': '元大金', '2890': '永豐金', '5880': '合庫金', '2887': '台新金', '2892': '第一金',
+  // 傳產
+  '1101': '台泥', '1216': '統一', '1301': '台塑', '1303': '南亞', '2002': '中鋼',
+  '2105': '正新', '2204': '中華', '2912': '統一超', '9904': '寶成', '2207': '和泰車',
+  // AI 概念（部分重疊）
+  '8016': '矽創', '3661': '世芯-KY',
+  // 指數
+  'TAIEX': '加權指數',
+};
+
+export function getTwName(ticker: string): string {
+  return TW_NAME_MAP[ticker] || ticker;
 }
 
 async function compute30dReturn(stockId: string): Promise<{ return_30d: number; close: number } | null> {
@@ -189,13 +215,13 @@ export async function getSectorHeatmap(): Promise<SectorRow[]> {
   for (const [key, info] of Object.entries(TW_UNIVERSES)) {
     // 並行抓每檔的 30D 報酬（concurrency 5）
     const concurrency = 5;
-    const results: { ticker: string; return_30d: number; close: number }[] = [];
+    const results: { ticker: string; name: string; return_30d: number; close: number }[] = [];
     for (let i = 0; i < info.tickers.length; i += concurrency) {
       const batch = info.tickers.slice(i, i + concurrency);
       const batchResults = await Promise.all(
         batch.map(async (t) => {
           const r = await compute30dReturn(t);
-          return r ? { ticker: t, ...r } : null;
+          return r ? { ticker: t, name: getTwName(t), ...r } : null;
         })
       );
       for (const r of batchResults) if (r) results.push(r);
