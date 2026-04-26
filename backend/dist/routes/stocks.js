@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const stockAnalyzerService_1 = require("../services/stockAnalyzerService");
 const technicalIndicatorService_1 = require("../services/technicalIndicatorService");
+const finmindService_1 = require("../services/finmindService");
 const router = (0, express_1.Router)();
 // GET /api/stocks/disclaimer
 router.get('/disclaimer', (_req, res) => {
@@ -231,6 +232,54 @@ router.get('/fetch-prices', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] fetch-prices error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/finmind/summary?ticker=2330
+// 抓 FinMind 真實資料（基本資料 + 最新股價 + 月營收 + 季度財報）
+router.get('/finmind/summary', async (req, res) => {
+    try {
+        const ticker = String(req.query.ticker || '').trim();
+        if (!ticker)
+            return res.status(400).json({ error: 'ticker 為必填' });
+        // 接受純數字或 4-6 碼
+        const stockId = ticker.replace(/\.tw$/i, '');
+        if (!/^\d{4,6}$/.test(stockId)) {
+            return res.status(400).json({ error: 'FinMind summary 目前僅支援台股 4-6 位數字代碼（例：2330）' });
+        }
+        const summary = await (0, finmindService_1.getTaiwanStockSummary)(stockId);
+        res.json({ success: true, summary });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] finmind/summary error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/finmind/price?ticker=2330&days=365
+// 台股或美股 K 線（依代碼自動判斷）
+router.get('/finmind/price', async (req, res) => {
+    try {
+        const ticker = String(req.query.ticker || '').trim();
+        const days = Math.max(30, Math.min(2000, Number(req.query.days) || 365));
+        if (!ticker)
+            return res.status(400).json({ error: 'ticker 為必填' });
+        const lower = ticker.toLowerCase().replace(/\.(tw|us)$/i, '');
+        const isTW = /^\d{4,6}$/.test(lower);
+        if (isTW) {
+            const rows = await (0, finmindService_1.fetchTaiwanStockPrice)(lower, days);
+            const csv = ['date,close,volume', ...rows.map((r) => `${r.date},${r.close},${r.Trading_Volume}`)].join('\n');
+            return res.json({ success: true, ticker, market: 'tw', count: rows.length, csv });
+        }
+        else {
+            const rows = await (0, finmindService_1.fetchUSStockPrice)(lower, days);
+            const csv = ['date,close,volume', ...rows.map((r) => `${r.date},${r.Close},${r.Volume}`)].join('\n');
+            return res.json({ success: true, ticker, market: 'us', count: rows.length, csv });
+        }
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] finmind/price error:', message);
         res.status(500).json({ error: message });
     }
 });
