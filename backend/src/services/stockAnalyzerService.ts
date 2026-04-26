@@ -15,38 +15,37 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { convertToTraditional } from './antiSpamService';
 
-const MINIMAX_API_KEY = process.env.MINIMAX_API_KEY || '';
-const MINIMAX_BASE_URL = process.env.MINIMAX_BASE_URL || 'https://api.minimaxi.com/anthropic';
-const MINIMAX_MODEL = process.env.MINIMAX_MODEL || 'MiniMax-M2.7-highspeed';
-
 let _client: Anthropic | null = null;
 function getClient(): Anthropic {
-  if (!MINIMAX_API_KEY) {
+  const apiKey = process.env.MINIMAX_API_KEY || '';
+  const baseURL = process.env.MINIMAX_BASE_URL || 'https://api.minimaxi.com/anthropic';
+  if (!apiKey) {
     throw new Error('MINIMAX_API_KEY 未設定，請於 backend/.env 中設定後重啟後端');
   }
   if (!_client) {
-    _client = new Anthropic({
-      apiKey: MINIMAX_API_KEY,
-      baseURL: MINIMAX_BASE_URL,
-    });
+    _client = new Anthropic({ apiKey, baseURL });
   }
   return _client;
 }
 
+function getModel(): string {
+  return process.env.MINIMAX_MODEL || 'MiniMax-M2.7-highspeed';
+}
+
 const SYSTEM_PROMPT_TC =
   '你必須嚴格使用繁體中文（台灣用字）回應，絕對禁止出現任何簡體字。' +
-  '你是一位嚴謹的產業研究員，只整理公開資訊與分析框架，' +
-  '絕不提供具體買賣建議、股價預測或保證報酬。';
+  '你是一位資深產業研究員與選股分析師，使用者是有經驗的個人投資者，能自行判斷你的觀點。' +
+  '請給出具體的方向性觀點（看多/看空/中性）、合理的估值區間、明確的進出場條件 — 不要打太極。' +
+  '對於你不確定或可能過時的部分（例如最新財報數字、即時股價），請明確標註「需自行查證」或「我訓練資料截止日後可能已改變」。' +
+  '不要捏造具體數字。寧可說「未取得即時資料」也不要編造。';
 
 export const STOCK_DISCLAIMER =
-  '⚠️ 本工具產出之內容為公開資訊整理與研究框架，僅供學術與教育參考。' +
-  '不構成任何投資建議、股票推薦、買賣訊號或報酬保證。' +
-  '所有投資決策請自行評估、自負盈虧，必要時諮詢合格之財務顧問。';
+  'AI 觀點，使用者自行判斷。資料可能過時，數字請自行查證。';
 
 async function callMiniMax(prompt: string, maxTokens = 4096): Promise<string> {
   const client = getClient();
   const response = await client.messages.create({
-    model: MINIMAX_MODEL,
+    model: getModel(),
     max_tokens: maxTokens,
     system: SYSTEM_PROMPT_TC,
     messages: [{ role: 'user', content: prompt }],
@@ -101,8 +100,8 @@ export async function analyzeIndustry(
     throw new Error('industry 為必填欄位');
   }
 
-  const prompt = `請以嚴謹產業研究員身分，分析以下產業的結構性趨勢。
-這是教育性研究框架，不要給出買賣建議、不要預測股價、不要點名個股推薦。
+  const prompt = `請以資深產業研究員身分，分析以下產業並給出明確的方向性觀點。
+使用者是有經驗的個人投資者，可以自行判斷你的觀點。
 
 產業：${industry}
 地區範圍：${region}
@@ -110,7 +109,7 @@ export async function analyzeIndustry(
 
 請只輸出以下 JSON，不要任何其他文字：
 {
-  "thesis": "150 字內的核心觀點，描述為何此產業值得關注、結構性驅動因子為何",
+  "thesis": "200 字內的核心觀點，描述為何此產業值得關注（或不值得）、結構性驅動因子為何，可以表達看多/看空/中性的傾向",
   "growth_drivers": ["驅動因子 1", "驅動因子 2", "驅動因子 3", "驅動因子 4"],
   "value_chain": [
     { "stage": "上游環節名稱", "description": "20 字內描述" },
@@ -127,7 +126,7 @@ export async function analyzeIndustry(
   "example_themes": ["可進一步研究的子題 1", "子題 2", "子題 3"]
 }
 
-注意：可以提及產業中的知名公司作為「例子」說明商業模式，但不要使用「推薦」「買進」「目標價」「起漲點」等字眼。`;
+可以點名產業中你認為比較有 edge 的公司（單一或多個）。對於可能過時的數字（例如市佔率、營收成長率），明確標註是大概的記憶值，請使用者自行查證。`;
 
   const raw = await callMiniMax(prompt, 4096);
   const parsed = extractJson<{
@@ -197,11 +196,8 @@ export async function buildScreenerFramework(
   const growth = criteria.growth_profile || 'any';
   const notes = (criteria.notes || '').trim();
 
-  const prompt = `請以產業研究員身分，根據下列篩選條件，產出「研究候選名單框架」。
-這是教育性質的研究輔助，不是買賣建議。請特別注意：
-- 例子公司只是用來說明商業模式類別，不代表推薦
-- 必須附上「盡職調查清單」教使用者如何自行驗證
-- 不要寫「起漲」「飆股」「預估報酬 X 倍」這類字眼
+  const prompt = `請以資深選股分析師身分，根據下列篩選條件，產出「候選名單」並點名你覺得有 edge 的公司。
+使用者是有經驗的個人投資者，會自行查證。
 
 篩選條件：
 - 產業：${industry}
@@ -212,19 +208,19 @@ export async function buildScreenerFramework(
 
 請只輸出以下 JSON：
 {
-  "framework_summary": "100 字內，說明依此條件的研究方向與核心邏輯",
+  "framework_summary": "100 字內，說明依此條件的選股邏輯與你的視角",
   "candidates": [
     {
       "category": "候選類別名稱（例：先進封裝設備、HBM 記憶體模組）",
-      "rationale": "30 字內，說明為何符合條件",
-      "example_companies": ["僅作為商業模式範例的公司 1", "公司 2"],
-      "due_diligence_checklist": ["自行驗證項目 1", "項目 2", "項目 3"]
+      "rationale": "30 字內，說明為何看好此類別",
+      "example_companies": ["你認為較有 edge 的具體公司 1", "公司 2"],
+      "due_diligence_checklist": ["自行驗證項目 1（例：最新季營收年增率是否 > 30%）", "項目 2", "項目 3"]
     }
   ],
   "red_flags": ["此類型公司常見的警訊 1", "警訊 2", "警訊 3"]
 }
 
-candidates 請給 3 至 5 個類別。`;
+candidates 請給 3 至 5 個類別。可以直接點名公司，但對最新財報數字標註「需自行查證」。`;
 
   const raw = await callMiniMax(prompt, 4096);
   const parsed = extractJson<{
@@ -287,13 +283,8 @@ export async function generateStockOpinion(
   const ticker = (req.ticker || '').trim();
   const region = req.region || '台股 / 美股';
 
-  const prompt = `請以產業研究員身分，針對下列公司產出「分析觀點」。
-這是 AI 的主觀觀點，使用者已知曉這不是投資建議、不保證準確、不構成買賣訊號。
-請務必：
-- 提出多空雙方論述（bull / bear）讓使用者自行判斷
-- 不要寫「目標價」「建議買進」「保證」「飆股」「起漲」字眼
-- 估值框架只給「方法論」（例如：適用 DCF 還是 PE 倍數），不要給具體數字目標
-- 內容必須基於公開資訊與一般產業知識，不要捏造財報數字
+  const prompt = `請以資深個股分析師身分，針對下列公司給出明確的觀點與估值看法。
+使用者是有經驗的個人投資者，會自行判斷。
 
 公司：${company}${ticker ? `（代碼：${ticker}）` : ''}
 市場：${region}
@@ -309,11 +300,11 @@ export async function generateStockOpinion(
   "financial_focus": ["檢視財報時應重點觀察的項目 1", "項目 2", "項目 3", "項目 4"],
   "bull_case": "100 字內，看多方論述的核心邏輯",
   "bear_case": "100 字內，看空方論述的核心邏輯",
-  "valuation_framework": "60 字內，建議使用何種估值方法與為什麼（例：成長股用 PEG、循環股用 P/B、現金流穩定用 DCF）",
+  "valuation_framework": "100 字內，給出明確的估值方法 + 你估的合理區間（例：以 PEG 評估，未來一年合理 P/E 在 18-22 區間，相比目前 25 偏貴）。如果你不掌握最新股價或財報，請明確說「我手邊資料截止 OO，請以最新數字為準」",
   "watch_indicators": ["可量化追蹤指標 1", "指標 2", "指標 3"]
 }
 
-moat 請給 3 至 5 項。`;
+moat 請給 3 至 5 項。estimate 可以給數字，但對任何具體數字明確標註「需查證」與你的記憶截止點。`;
 
   const raw = await callMiniMax(prompt, 4096);
   const parsed = extractJson<{
@@ -395,14 +386,13 @@ export async function comparePeers(req: PeerComparisonRequest): Promise<PeerComp
   const ticker = (req.ticker || '').trim();
   const region = req.region || '台股 / 美股';
 
-  const prompt = `請以產業研究員身分，針對下列公司產出「同業比較」研究框架。
-這是相對視角的研究輔助，使用者已知曉這不是投資建議。請務必：
+  const prompt = `請以資深個股分析師身分，針對下列公司產出「同業比較」並給出哪家相對較有 edge 的明確看法。
+
 - 列出 3 至 5 個真正可比的同業（同產業、同商業模式類別）
 - 每個同業說明「為何可比」與「主要差異」
-- 用 4 至 5 個比較維度（例：規模、獲利能力、成長動能、估值方法、風險集中度）
-- 每個維度只給「相對描述」，不要寫具體本益比、目標價、股價數字
-- 不要寫「推薦」「買進」「飆股」「起漲」等字眼
-- 內容基於公開資訊與一般產業知識，不要捏造財報數字
+- 用 4 至 5 個比較維度（例：規模、獲利能力、成長動能、估值、風險集中度）
+- 每個維度可以給相對位置 + 大略數字區間（標註「需查證」），takeaway 可以說明哪家相對較吸引你
+- 對任何具體財報數字標註「需自行查證」與訓練資料截止點
 
 主公司：${company}${ticker ? `（代碼：${ticker}）` : ''}
 市場：${region}
@@ -424,7 +414,7 @@ export async function comparePeers(req: PeerComparisonRequest): Promise<PeerComp
       "relative_view": "60 字內，主公司在此維度與同業相比的相對位置（敘述式，不寫具體數字）"
     }
   ],
-  "takeaway": "100 字內，整體相對位置的觀察結論（仍非買賣建議）",
+  "takeaway": "120 字內，給出明確的相對偏好（哪家較有 edge / 哪家較貴）與你的理由",
   "caveats": ["此分析的限制 1", "限制 2", "限制 3"]
 }
 
