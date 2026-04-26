@@ -264,6 +264,7 @@ export function DiscoverPanel() {
                   <th className="px-3 py-2 text-left font-medium">#</th>
                   <th className="px-3 py-2 text-center font-medium"></th>
                   <th className="px-3 py-2 text-left font-medium">Ticker</th>
+                  <th className="px-3 py-2 text-left font-medium">名稱</th>
                   <th className="px-3 py-2 text-right font-medium">收盤</th>
                   {mode !== 'mean_reversion' && (
                     <>
@@ -301,6 +302,7 @@ export function DiscoverPanel() {
                         )}
                       </td>
                       <td className="px-3 py-2 font-mono text-pink-300">{r.ticker}</td>
+                      <td className="px-3 py-2 text-gray-200">{r.name || '—'}</td>
                       <td className="px-3 py-2 text-right font-mono">{r.latest_close ?? '—'}</td>
                       {mode !== 'mean_reversion' && (
                         <>
@@ -352,7 +354,7 @@ export function DiscoverPanel() {
                           onClick={() =>
                             addToWatchlist({
                               ticker: r.ticker,
-                              company: r.ticker,
+                              company: r.name || r.ticker,
                               source: 'screener',
                             })
                           }
