@@ -12,9 +12,11 @@ const TAB_BY_DIGIT: Record<string, StockSubtab> = {
   '1': 'industry',
   '2': 'screener',
   '3': 'watchlist',
-  '4': 'opinion',
-  '5': 'backtest',
-  '6': 'indicators',
+  '4': 'momentum',
+  '5': 'opinion',
+  '6': 'pair',
+  '7': 'backtest',
+  '8': 'indicators',
 };
 
 function isTypingTarget(el: EventTarget | null): boolean {
@@ -56,9 +58,11 @@ export const SHORTCUT_LIST: { keys: string[]; label: string }[] = [
   { keys: ['Ctrl/⌘', '1'], label: '產業趨勢' },
   { keys: ['Ctrl/⌘', '2'], label: '研究候選名單' },
   { keys: ['Ctrl/⌘', '3'], label: '自選股' },
-  { keys: ['Ctrl/⌘', '4'], label: '個股觀點（進階）' },
-  { keys: ['Ctrl/⌘', '5'], label: '策略回測（進階）' },
-  { keys: ['Ctrl/⌘', '6'], label: '技術指標（進階）' },
+  { keys: ['Ctrl/⌘', '4'], label: '動能排行' },
+  { keys: ['Ctrl/⌘', '5'], label: '個股觀點（進階）' },
+  { keys: ['Ctrl/⌘', '6'], label: '配對交易（進階）' },
+  { keys: ['Ctrl/⌘', '7'], label: '策略回測（進階）' },
+  { keys: ['Ctrl/⌘', '8'], label: '技術指標（進階）' },
   { keys: ['?'], label: '顯示 / 隱藏快捷鍵說明' },
   { keys: ['Esc'], label: '關閉說明 overlay' },
 ];

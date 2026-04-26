@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows } from 'lucide-react';
 import clsx from 'clsx';
 import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
 import { useStocksKeyboard } from './useStocksKeyboard';
@@ -11,6 +11,8 @@ import { StockOpinionPanel } from './StockOpinionPanel';
 import { BacktestPlanPanel } from './BacktestPlanPanel';
 import { TechnicalIndicatorsPanel } from './TechnicalIndicatorsPanel';
 import { WatchlistPanel } from './WatchlistPanel';
+import { MomentumPanel } from './MomentumPanel';
+import { PairTradingPanel } from './PairTradingPanel';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 import { StocksDashboard } from './StocksDashboard';
 
@@ -60,10 +62,12 @@ const BASIC_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ class
   { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700' },
   { id: 'screener', label: '研究候選名單', icon: Filter, color: 'bg-emerald-700' },
   { id: 'watchlist', label: '自選股', icon: Star, color: 'bg-yellow-700' },
+  { id: 'momentum', label: '動能排行', icon: Flame, color: 'bg-orange-700' },
 ];
 
 const ADVANCED_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
   { id: 'opinion', label: '個股觀點', icon: Brain, color: 'bg-purple-700' },
+  { id: 'pair', label: '配對交易', icon: GitCompareArrows, color: 'bg-violet-700' },
   { id: 'backtest', label: '策略回測框架', icon: LineChart, color: 'bg-blue-700' },
   { id: 'indicators', label: '技術指標', icon: BarChart3, color: 'bg-cyan-700' },
 ];
@@ -89,7 +93,7 @@ export function StocksTab() {
 
   const switchTab = useCallback(
     (tab: SubTab) => {
-      if (tab === 'opinion' || tab === 'backtest' || tab === 'indicators') {
+      if (tab === 'opinion' || tab === 'backtest' || tab === 'indicators' || tab === 'pair') {
         setAdvancedMode((prev) => prev || true);
       }
       setSubTab(tab);
@@ -107,7 +111,7 @@ export function StocksTab() {
   useEffect(() => {
     const { subtab, params } = parseStocksHash();
     if (!subtab) return;
-    if (subtab === 'opinion' || subtab === 'backtest' || subtab === 'indicators') {
+    if (subtab === 'opinion' || subtab === 'backtest' || subtab === 'indicators' || subtab === 'pair') {
       setAdvancedMode(true);
     }
     setSubTab(subtab);
@@ -262,7 +266,7 @@ export function StocksTab() {
               onClick={() => {
                 const next = !advancedMode;
                 setAdvancedMode(next);
-                if (!next && (subTab === 'opinion' || subTab === 'backtest' || subTab === 'indicators')) {
+                if (!next && (subTab === 'opinion' || subTab === 'backtest' || subTab === 'indicators' || subTab === 'pair')) {
                   setSubTab('industry');
                 }
               }}
@@ -310,6 +314,8 @@ export function StocksTab() {
               onSendToIndicators={handleSendToIndicators}
             />
           )}
+          {subTab === 'momentum' && <MomentumPanel />}
+          {subTab === 'pair' && <PairTradingPanel />}
           {subTab === 'opinion' && (
             <StockOpinionPanel
               pendingCompany={pendingOpinionCompany}

@@ -1,6 +1,6 @@
-export type StockSubtab = 'industry' | 'screener' | 'watchlist' | 'opinion' | 'backtest' | 'indicators';
+export type StockSubtab = 'industry' | 'screener' | 'watchlist' | 'momentum' | 'opinion' | 'backtest' | 'indicators' | 'pair';
 
-const VALID_SUBTABS: StockSubtab[] = ['industry', 'screener', 'watchlist', 'opinion', 'backtest', 'indicators'];
+const VALID_SUBTABS: StockSubtab[] = ['industry', 'screener', 'watchlist', 'momentum', 'opinion', 'backtest', 'indicators', 'pair'];
 
 export interface ParsedHash {
   subtab: StockSubtab | null;

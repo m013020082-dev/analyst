@@ -832,6 +832,58 @@ export async function getFmpSummary(ticker: string): Promise<{ summary: USStockS
   return response.data;
 }
 
+// ─── 量化策略 ───
+export interface MomentumRow {
+  ticker: string;
+  symbol: string;
+  market: 'tw' | 'us' | 'unknown';
+  latest_date: string | null;
+  latest_close: number | null;
+  return_1m: number | null;
+  return_3m: number | null;
+  return_6m: number | null;
+  return_ytd: number | null;
+  error?: string;
+}
+
+export async function getMomentumRanking(tickers: string[]): Promise<{ rows: MomentumRow[] }> {
+  const response = await api.post<{ rows: MomentumRow[]; success: boolean }>(
+    '/stocks/momentum',
+    { tickers }
+  );
+  return response.data;
+}
+
+export interface PairAnalysis {
+  ticker_a: string;
+  ticker_b: string;
+  symbol_a: string;
+  symbol_b: string;
+  days: number;
+  count: number;
+  correlation: number | null;
+  hedge_ratio: number | null;
+  intercept: number | null;
+  spread_mean: number;
+  spread_std: number;
+  spread_zscore_now: number | null;
+  signal: 'long_a_short_b' | 'short_a_long_b' | 'neutral';
+  series: { date: string; close_a: number; close_b: number; spread: number; zscore: number }[];
+  error?: string;
+}
+
+export async function getPairAnalysis(
+  tickerA: string,
+  tickerB: string,
+  days = 365
+): Promise<{ result: PairAnalysis }> {
+  const response = await api.post<{ result: PairAnalysis; success: boolean }>(
+    '/stocks/pair-analysis',
+    { ticker_a: tickerA, ticker_b: tickerB, days }
+  );
+  return response.data;
+}
+
 export async function fetchPrices(ticker: string, days = 365): Promise<{
   ticker: string;
   symbol: string;

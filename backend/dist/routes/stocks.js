@@ -5,6 +5,7 @@ const stockAnalyzerService_1 = require("../services/stockAnalyzerService");
 const technicalIndicatorService_1 = require("../services/technicalIndicatorService");
 const finmindService_1 = require("../services/finmindService");
 const fmpService_1 = require("../services/fmpService");
+const strategyService_1 = require("../services/strategyService");
 const router = (0, express_1.Router)();
 // GET /api/stocks/disclaimer
 router.get('/disclaimer', (_req, res) => {
@@ -342,6 +343,45 @@ router.get('/finmind/price', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] finmind/price error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// POST /api/stocks/momentum
+// 動能排行：給一組 ticker 算 1/3/6 個月與 YTD 報酬
+router.post('/momentum', async (req, res) => {
+    try {
+        const { tickers } = req.body || {};
+        if (!Array.isArray(tickers) || tickers.length === 0) {
+            return res.status(400).json({ error: 'tickers 為必填（陣列）' });
+        }
+        if (tickers.length > 30) {
+            return res.status(400).json({ error: '一次最多 30 檔（避免 quota 爆掉）' });
+        }
+        const cleaned = tickers.map((t) => String(t || '').trim()).filter(Boolean);
+        const rows = await (0, strategyService_1.computeMomentum)(cleaned);
+        res.json({ success: true, count: rows.length, rows });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] momentum error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// POST /api/stocks/pair-analysis
+// 配對交易：兩檔股票的相關性 / 對沖比 / spread Z-score
+router.post('/pair-analysis', async (req, res) => {
+    try {
+        const { ticker_a, ticker_b, days } = req.body || {};
+        if (!ticker_a || !ticker_b || typeof ticker_a !== 'string' || typeof ticker_b !== 'string') {
+            return res.status(400).json({ error: 'ticker_a 與 ticker_b 為必填（字串）' });
+        }
+        const d = Math.max(60, Math.min(2000, Number(days) || 365));
+        const result = await (0, strategyService_1.computePairAnalysis)(ticker_a.trim(), ticker_b.trim(), d);
+        res.json({ success: true, result });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] pair-analysis error:', message);
         res.status(500).json({ error: message });
     }
 });
