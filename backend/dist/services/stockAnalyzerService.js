@@ -247,7 +247,7 @@ moat 給 3 至 5 項；financial_summary 給 5 至 8 項。
 重點：給具體數字，但每個數字旁邊用 note 欄位明確標註「需查證 / 大略記憶值 / 訓練截止 OOOO 年」。
 return_scenarios 是「依當前估值與假設推算」的情境，**絕對不要**寫成「保證」「必定」「鎖定」這類字眼。
 target_price 給數字（low/mid/high）讓使用者一眼看得到，無法給時填 null。`;
-    const raw = await callMiniMax(prompt, 4096);
+    const raw = await callMiniMax(prompt, 8192);
     const parsed = extractJson(raw);
     if (!parsed) {
         throw new Error('AI 回應無法解析為 JSON，請重試');

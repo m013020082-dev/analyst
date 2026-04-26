@@ -354,7 +354,7 @@ moat 給 3 至 5 項；financial_summary 給 5 至 8 項。
 return_scenarios 是「依當前估值與假設推算」的情境，**絕對不要**寫成「保證」「必定」「鎖定」這類字眼。
 target_price 給數字（low/mid/high）讓使用者一眼看得到，無法給時填 null。`;
 
-  const raw = await callMiniMax(prompt, 4096);
+  const raw = await callMiniMax(prompt, 8192);
   const parsed = extractJson<{
     business_model: string;
     moat: { factor: string; strength: 'strong' | 'medium' | 'weak'; note: string }[];

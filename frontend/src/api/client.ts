@@ -763,6 +763,29 @@ export async function getBacktestPlan(params: {
   return response.data;
 }
 
+export interface FinMindSummary {
+  stock_id: string;
+  stock_name: string;
+  industry_category: string;
+  latest_close: { date: string; close: number; volume: number } | null;
+  recent_revenue: Array<{ date: string; revenue: number; revenue_yoy: number | null }>;
+  key_financials: Array<{
+    date: string;
+    period: string;
+    items: Record<string, number>;
+  }>;
+  data_source: 'finmind';
+  fetched_at: string;
+}
+
+export async function getFinMindSummary(ticker: string): Promise<{ summary: FinMindSummary }> {
+  const response = await api.get<{ summary: FinMindSummary; success: boolean }>(
+    '/stocks/finmind/summary',
+    { params: { ticker } }
+  );
+  return response.data;
+}
+
 export async function fetchPrices(ticker: string, days = 365): Promise<{
   ticker: string;
   symbol: string;

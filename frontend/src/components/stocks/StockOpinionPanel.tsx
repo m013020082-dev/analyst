@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye, Star, Check, Users, AlertCircle, Link2,
-  Target, Gavel, GitBranch, FileText, Compass, ArrowUp, ArrowDown, ArrowRight as ArrowRightIcon,
+  Target, Gavel, GitBranch, FileText, Compass, ArrowUp, ArrowDown, ArrowRight as ArrowRightIcon, Database,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { getStockOpinion, getPeerComparison, StockOpinionResult, PeerComparisonResult } from '../../api/client';
+import {
+  getStockOpinion, getPeerComparison, getFinMindSummary,
+  StockOpinionResult, PeerComparisonResult, FinMindSummary,
+} from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { opinionToMarkdown } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
@@ -52,6 +55,10 @@ export function StockOpinionPanel({
   const [peerResult, setPeerResult] = useState<PeerComparisonResult | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
 
+  const [finmindLoading, setFinmindLoading] = useState(false);
+  const [finmindError, setFinmindError] = useState<string | null>(null);
+  const [finmindSummary, setFinmindSummary] = useState<FinMindSummary | null>(null);
+
   const handleCopyLink = async () => {
     if (!result) return;
     const ok = await copyShareUrl('opinion', {
@@ -94,6 +101,19 @@ export function StockOpinionPanel({
     setResult(null);
     setPeerResult(null);
     setPeerError(null);
+    setFinmindSummary(null);
+    setFinmindError(null);
+
+    // 並行抓 FinMind 真實數據（台股 4-6 位代碼才抓）
+    const trimmedTicker = targetTicker.trim().replace(/\.tw$/i, '');
+    if (/^\d{4,6}$/.test(trimmedTicker)) {
+      setFinmindLoading(true);
+      getFinMindSummary(trimmedTicker)
+        .then(({ summary }) => setFinmindSummary(summary))
+        .catch((err) => setFinmindError(err instanceof Error ? err.message : '抓取 FinMind 失敗'))
+        .finally(() => setFinmindLoading(false));
+    }
+
     try {
       const { result: r } = await getStockOpinion({
         company: targetCompany.trim(),
@@ -374,13 +394,132 @@ export function StockOpinionPanel({
             </div>
           )}
 
-          {/* 財報摘要 */}
+          {/* FinMind 真實數據（台股 only）*/}
+          {(finmindLoading || finmindSummary || finmindError) && (
+            <div className="bg-emerald-900/10 border border-emerald-800/50 rounded-lg p-4">
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <Database className="w-3.5 h-3.5 text-emerald-400" />
+                <h4 className="text-xs font-semibold text-emerald-300">FinMind 真實數據</h4>
+                <span className="text-[10px] text-emerald-500/70 px-1.5 py-0.5 bg-emerald-900/30 border border-emerald-900 rounded">
+                  即時 · 非 AI 記憶
+                </span>
+                {finmindLoading && <Loader2 className="w-3 h-3 animate-spin text-emerald-400" />}
+              </div>
+
+              {finmindError && (
+                <div className="text-[11px] text-rose-300">
+                  抓取失敗：{finmindError}
+                </div>
+              )}
+
+              {finmindSummary && (
+                <div className="space-y-3">
+                  <div className="flex items-baseline gap-3 flex-wrap text-xs">
+                    <span className="font-mono text-emerald-300">{finmindSummary.stock_id}</span>
+                    <span className="text-gray-200 font-semibold">{finmindSummary.stock_name}</span>
+                    <span className="text-gray-500">{finmindSummary.industry_category}</span>
+                    {finmindSummary.latest_close && (
+                      <span className="ml-auto text-gray-300">
+                        最新收盤：
+                        <span className="font-mono text-emerald-200 font-bold ml-1">
+                          {finmindSummary.latest_close.close}
+                        </span>
+                        <span className="text-[10px] text-gray-500 ml-1">
+                          ({finmindSummary.latest_close.date})
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  {finmindSummary.recent_revenue.length > 0 && (
+                    <div>
+                      <div className="text-[11px] text-emerald-400 mb-1.5">近 12 個月營收（YoY 成長）</div>
+                      <div className="overflow-x-auto">
+                        <table className="text-[11px] w-full">
+                          <thead>
+                            <tr className="text-gray-500 border-b border-gray-800">
+                              <th className="text-left py-1 pr-3">月份</th>
+                              <th className="text-right py-1 pr-3">營收（億）</th>
+                              <th className="text-right py-1">YoY</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {finmindSummary.recent_revenue.map((r, i) => (
+                              <tr key={i} className="border-b border-gray-900/50 last:border-0">
+                                <td className="py-1 pr-3 text-gray-400 font-mono">{r.date.slice(0, 7)}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-gray-200">
+                                  {(r.revenue / 1e8).toFixed(1)}
+                                </td>
+                                <td className={clsx(
+                                  'py-1 text-right font-mono',
+                                  r.revenue_yoy === null ? 'text-gray-600' :
+                                  r.revenue_yoy > 0 ? 'text-emerald-300' : 'text-rose-300'
+                                )}>
+                                  {r.revenue_yoy === null ? '—' : `${r.revenue_yoy > 0 ? '+' : ''}${r.revenue_yoy.toFixed(1)}%`}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {finmindSummary.key_financials.length > 0 && (
+                    <div>
+                      <div className="text-[11px] text-emerald-400 mb-1.5">季度財報關鍵數字</div>
+                      <div className="overflow-x-auto">
+                        <table className="text-[11px] w-full">
+                          <thead>
+                            <tr className="text-gray-500 border-b border-gray-800">
+                              <th className="text-left py-1 pr-3">期別</th>
+                              <th className="text-right py-1 pr-3">EPS</th>
+                              <th className="text-right py-1 pr-3">營收（億）</th>
+                              <th className="text-right py-1 pr-3">毛利（億）</th>
+                              <th className="text-right py-1">稅後淨利（億）</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {finmindSummary.key_financials.map((f, i) => (
+                              <tr key={i} className="border-b border-gray-900/50 last:border-0">
+                                <td className="py-1 pr-3 text-gray-400 font-mono">{f.period}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-cyan-300">
+                                  {f.items.EPS !== undefined ? f.items.EPS.toFixed(2) : '—'}
+                                </td>
+                                <td className="py-1 pr-3 text-right font-mono text-gray-200">
+                                  {f.items.Revenue !== undefined ? (f.items.Revenue / 1e8).toFixed(0) : '—'}
+                                </td>
+                                <td className="py-1 pr-3 text-right font-mono text-gray-300">
+                                  {f.items.GrossProfit !== undefined ? (f.items.GrossProfit / 1e8).toFixed(0) : '—'}
+                                </td>
+                                <td className="py-1 text-right font-mono text-emerald-200">
+                                  {f.items.IncomeAfterTaxes !== undefined ? (f.items.IncomeAfterTaxes / 1e8).toFixed(0) : '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="text-[10px] text-emerald-500/60 pt-1 border-t border-emerald-900/40">
+                    資料來源：FinMind · 抓取時間 {new Date(finmindSummary.fetched_at).toLocaleString('zh-TW')}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 財報摘要（AI 記憶值）*/}
           {result.financial_summary.length > 0 && (
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
               <h4 className="text-xs font-semibold text-cyan-400 mb-2 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
-                財報摘要
-                <span className="text-[10px] text-gray-500 font-normal">（AI 訓練截止記憶值，請以最新財報為準）</span>
+                AI 記憶版財報
+                <span className="text-[10px] text-gray-500 font-normal">
+                  （訓練截止記憶值，{finmindSummary ? '上方 FinMind 才是即時' : '請以最新財報為準'}）
+                </span>
               </h4>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
