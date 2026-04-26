@@ -670,6 +670,7 @@ export interface StockOpinionResult {
   financial_summary: { item: string; value: string; period: string; note: string }[];
   market_direction: { direction: 'up' | 'down' | 'sideways'; horizon: string; confidence: 'low' | 'medium' | 'high'; reasoning: string };
   data_freshness_note: string;
+  current_price?: { price: number; as_of: string; currency: string } | null;
   disclaimer: string;
 }
 

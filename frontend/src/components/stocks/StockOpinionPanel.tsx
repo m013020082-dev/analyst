@@ -382,6 +382,15 @@ export function StockOpinionPanel({
                 目標價區間
                 <span className="text-[10px] text-gray-500 font-normal">（依 AI 估值方法 + 假設推算，需自行查證）</span>
               </h4>
+              {result.current_price && (
+                <div className="mb-3 px-2 py-1.5 bg-gray-800/60 border border-gray-700 rounded text-[11px] flex items-center justify-between">
+                  <span className="text-gray-400">現價（即時抓）</span>
+                  <span className="text-cyan-300 font-mono">
+                    {result.current_price.price.toLocaleString(undefined, { maximumFractionDigits: 2 })} {result.current_price.currency}
+                    <span className="text-gray-500 ml-1.5">{result.current_price.as_of}</span>
+                  </span>
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2 mb-2">
                 <div className="bg-rose-900/20 border border-rose-900 rounded p-2 text-center">
                   <div className="text-[10px] text-rose-400 mb-1">悲觀</div>

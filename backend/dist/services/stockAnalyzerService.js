@@ -19,6 +19,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateBacktestPlan = exports.comparePeers = exports.generateStockOpinion = exports.buildScreenerFramework = exports.analyzeIndustry = exports.STOCK_DISCLAIMER = void 0;
 const sdk_1 = __importDefault(require("@anthropic-ai/sdk"));
 const antiSpamService_1 = require("./antiSpamService");
+const finmindService_1 = require("./finmindService");
+const fmpService_1 = require("./fmpService");
 let _client = null;
 function getClient() {
     const apiKey = process.env.MINIMAX_API_KEY || '';
@@ -177,6 +179,35 @@ candidates 請給 3 至 5 個類別。可以直接點名公司，但對最新財
     };
 }
 exports.buildScreenerFramework = buildScreenerFramework;
+async function fetchAnchorPrice(ticker) {
+    const t = ticker.trim();
+    if (!t)
+        return null;
+    const stockId = t.replace(/\.tw$/i, '');
+    if (/^\d{4,6}$/.test(stockId)) {
+        try {
+            const rows = await (0, finmindService_1.fetchTaiwanStockPrice)(stockId, 30);
+            const last = rows[rows.length - 1];
+            if (last && Number.isFinite(last.close) && last.close > 0) {
+                return { price: last.close, asOf: last.date, currency: 'TWD' };
+            }
+        }
+        catch { }
+        return null;
+    }
+    const usSym = t.replace(/\.us$/i, '').toUpperCase();
+    if (/^[A-Z\.\-]{1,8}$/.test(usSym)) {
+        try {
+            const q = await (0, fmpService_1.fmpQuote)(usSym);
+            if (q && Number.isFinite(q.price) && q.price > 0) {
+                const asOf = new Date().toISOString().slice(0, 10);
+                return { price: q.price, asOf, currency: 'USD' };
+            }
+        }
+        catch { }
+    }
+    return null;
+}
 async function generateStockOpinion(req) {
     const company = req.company.trim();
     if (!company) {
@@ -184,11 +215,16 @@ async function generateStockOpinion(req) {
     }
     const ticker = (req.ticker || '').trim();
     const region = req.region || '台股 / 美股';
+    const anchor = await fetchAnchorPrice(ticker);
+    const anchorBlock = anchor
+        ? `\n【現價錨點（請務必以此為基準推算 target_price，不要用你訓練資料中的舊價）】\n最新收盤價：${anchor.price} ${anchor.currency}（截至 ${anchor.asOf}）\ntarget_price.low/mid/high 應該以此價格為中心、依估值情境上下調整，**不要回傳低於這個價格 50% 以上的數字**，除非你明確指出該股經歷重大跌價事件。\n`
+        : '';
     const prompt = `請以資深個股分析師身分，針對下列公司給出完整的研究觀點。
 使用者是有經驗的個人投資者，會自行判斷。請給出具體數字，不要含糊。
 
 公司：${company}${ticker ? `（代碼：${ticker}）` : ''}
 市場：${region}
+${anchorBlock}
 
 請只輸出以下 JSON（所有數字以當地貨幣計價）：
 {
@@ -304,6 +340,7 @@ target_price 給數字（low/mid/high）讓使用者一眼看得到，無法給�
             reasoning: tc(parsed.market_direction?.reasoning || ''),
         },
         data_freshness_note: tc(parsed.data_freshness_note || ''),
+        current_price: anchor ? { price: anchor.price, as_of: anchor.asOf, currency: anchor.currency } : null,
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
