@@ -949,6 +949,96 @@ export async function getMacroSnapshot(): Promise<{ snapshot: MacroSnapshot }> {
   return response.data;
 }
 
+// ─── 財報日曆 ───
+export interface UpcomingEvent {
+  ticker: string;
+  market: 'tw' | 'us';
+  type: 'earnings' | 'monthly_revenue';
+  date: string;
+  days_until: number;
+  details: {
+    eps_estimated?: number | null;
+    revenue_estimated?: number | null;
+    note?: string;
+  };
+}
+
+export async function getUpcomingEvents(tickers: string[], horizonDays = 14): Promise<{
+  horizon_days: number;
+  count: number;
+  events: UpcomingEvent[];
+}> {
+  const response = await api.post<{
+    horizon_days: number;
+    count: number;
+    events: UpcomingEvent[];
+    success: boolean;
+  }>('/stocks/upcoming-events', { tickers, horizon_days: horizonDays });
+  return response.data;
+}
+
+// ─── 產業熱力圖 ───
+export interface SectorRow {
+  sector_key: string;
+  label: string;
+  count: number;
+  avg_return_30d: number | null;
+  top: { ticker: string; return_30d: number; close: number }[];
+  bottom: { ticker: string; return_30d: number; close: number }[];
+}
+
+export async function getSectorHeatmap(): Promise<{ sectors: SectorRow[] }> {
+  const response = await api.get<{ sectors: SectorRow[]; success: boolean }>('/stocks/sector-heatmap');
+  return response.data;
+}
+
+// ─── 簡易回測 ───
+export type BacktestStrategy = 'sma_cross' | 'rsi_reversion';
+
+export interface QuickBacktestResult {
+  ticker: string;
+  strategy: BacktestStrategy;
+  params: {
+    fast: number;
+    slow: number;
+    rsi_period: number;
+    rsi_buy: number;
+    rsi_sell: number;
+    days: number;
+  };
+  count: number;
+  date_range: { start: string; end: string };
+  equity_curve: { date: string; close: number; equity: number; buy_hold: number; position: 0 | 1 }[];
+  trades: { entry_date: string; entry_price: number; exit_date: string; exit_price: number; return_pct: number }[];
+  metrics: {
+    final_equity: number;
+    buy_hold_equity: number;
+    total_return_pct: number;
+    sharpe_annualized: number | null;
+    max_drawdown_pct: number;
+    trade_count: number;
+    win_rate: number | null;
+  };
+  error?: string;
+}
+
+export async function runQuickBacktest(params: {
+  ticker: string;
+  strategy: BacktestStrategy;
+  fast?: number;
+  slow?: number;
+  rsi_period?: number;
+  rsi_buy?: number;
+  rsi_sell?: number;
+  days?: number;
+}): Promise<{ result: QuickBacktestResult }> {
+  const response = await api.post<{ result: QuickBacktestResult; success: boolean }>(
+    '/stocks/quick-backtest',
+    params
+  );
+  return response.data;
+}
+
 export async function discoverPotentialStocks(params: DiscoverParams): Promise<{
   universe: string;
   mode: string;

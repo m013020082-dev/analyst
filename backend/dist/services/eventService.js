@@ -1,0 +1,430 @@
+"use strict";
+/**
+ * 財報行事曆 / 事件服務
+ *
+ * - 美股：FMP earnings-calendar（提供 EPS/Revenue estimate）
+ * - 台股：每月 10 日前公布上月月營收（這是法規）— 估計下次公布日
+ */
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.runQuickBacktest = exports.getSectorHeatmap = exports.getUpcomingEvents = void 0;
+const CACHE = new Map();
+const TTL = 30 * 60 * 1000; // 30 min
+function cacheGet(k) {
+    const h = CACHE.get(k);
+    if (!h || Date.now() > h.expiry) {
+        if (h)
+            CACHE.delete(k);
+        return null;
+    }
+    return h.data;
+}
+function cacheSet(k, d) {
+    if (CACHE.size >= 100) {
+        const oldest = [...CACHE.entries()].sort((a, b) => a[1].expiry - b[1].expiry).slice(0, 50);
+        for (const [key] of oldest)
+            CACHE.delete(key);
+    }
+    CACHE.set(k, { data: d, expiry: Date.now() + TTL });
+}
+async function fetchFmpEarnings(fromDate, toDate) {
+    const apiKey = process.env.FMP_API_KEY || '';
+    if (!apiKey)
+        return [];
+    const url = `https://financialmodelingprep.com/stable/earnings-calendar?from=${fromDate}&to=${toDate}&apikey=${apiKey}`;
+    const cacheKey = `earn|${fromDate}|${toDate}`;
+    const hit = cacheGet(cacheKey);
+    if (hit)
+        return hit;
+    try {
+        const res = await fetch(url);
+        if (!res.ok)
+            return [];
+        const arr = (await res.json());
+        if (!Array.isArray(arr))
+            return [];
+        cacheSet(cacheKey, arr);
+        return arr;
+    }
+    catch {
+        return [];
+    }
+}
+function nextMonthlyRevenueDate() {
+    // 台股月營收：每月 10 日前公布上月（法規）
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth(); // 0-11
+    const day = now.getDate();
+    // 如果今天 <= 10 日，下次公布是這個月 10 日；否則是下個月 10 日
+    let next;
+    if (day <= 10) {
+        next = new Date(year, month, 10);
+    }
+    else {
+        next = new Date(year, month + 1, 10);
+    }
+    return next.toISOString().slice(0, 10);
+}
+function daysBetween(from, to) {
+    const a = new Date(from + 'T00:00:00Z').getTime();
+    const b = new Date(to + 'T00:00:00Z').getTime();
+    return Math.round((b - a) / 86400000);
+}
+async function getUpcomingEvents(tickers, horizonDays = 14) {
+    const today = new Date();
+    const todayStr = today.toISOString().slice(0, 10);
+    const endDate = new Date(today.getTime() + horizonDays * 86400000).toISOString().slice(0, 10);
+    // 分類 ticker
+    const usTickers = [];
+    const twTickers = [];
+    for (const t of tickers) {
+        const clean = t.trim().replace(/\.tw$/i, '').replace(/\.us$/i, '');
+        if (/^\d{4,6}$/.test(clean))
+            twTickers.push(clean);
+        else if (/^[A-Z\.\-]{1,8}$/i.test(clean))
+            usTickers.push(clean.toUpperCase());
+    }
+    const events = [];
+    // US：抓 FMP earnings calendar 並過濾
+    if (usTickers.length > 0) {
+        const earnings = await fetchFmpEarnings(todayStr, endDate);
+        const tickerSet = new Set(usTickers);
+        for (const e of earnings) {
+            if (!tickerSet.has(e.symbol))
+                continue;
+            const days = daysBetween(todayStr, e.date);
+            if (days < 0 || days > horizonDays)
+                continue;
+            events.push({
+                ticker: e.symbol,
+                market: 'us',
+                type: 'earnings',
+                date: e.date,
+                days_until: days,
+                details: {
+                    eps_estimated: e.epsEstimated,
+                    revenue_estimated: e.revenueEstimated,
+                },
+            });
+        }
+    }
+    // TW：所有 ticker 共用同一個下次月營收公布日
+    if (twTickers.length > 0) {
+        const nextRevDate = nextMonthlyRevenueDate();
+        const days = daysBetween(todayStr, nextRevDate);
+        if (days >= 0 && days <= horizonDays) {
+            for (const t of twTickers) {
+                events.push({
+                    ticker: t,
+                    market: 'tw',
+                    type: 'monthly_revenue',
+                    date: nextRevDate,
+                    days_until: days,
+                    details: {
+                        note: '台股每月 10 日前須公布上月月營收',
+                    },
+                });
+            }
+        }
+    }
+    // 依日期排序
+    events.sort((a, b) => a.days_until - b.days_until);
+    return events;
+}
+exports.getUpcomingEvents = getUpcomingEvents;
+// ─────────────────────────────────────────────
+// 產業熱力圖（Sector Heatmap）
+// ─────────────────────────────────────────────
+const finmindService_1 = require("./finmindService");
+const strategyService_1 = require("./strategyService");
+async function compute30dReturn(stockId) {
+    try {
+        const rows = await (0, finmindService_1.fetchTaiwanStockPrice)(stockId, 45);
+        if (rows.length < 2)
+            return null;
+        const last = rows[rows.length - 1].close;
+        // 找約 30 個交易日前
+        const baseline = rows[Math.max(0, rows.length - 22)].close;
+        if (!Number.isFinite(last) || !Number.isFinite(baseline) || baseline <= 0)
+            return null;
+        return { return_30d: ((last - baseline) / baseline) * 100, close: last };
+    }
+    catch {
+        return null;
+    }
+}
+async function getSectorHeatmap() {
+    const cacheKey = 'sector_heatmap';
+    const hit = cacheGet(cacheKey);
+    if (hit)
+        return hit;
+    const sectors = [];
+    for (const [key, info] of Object.entries(strategyService_1.TW_UNIVERSES)) {
+        // 並行抓每檔的 30D 報酬（concurrency 5）
+        const concurrency = 5;
+        const results = [];
+        for (let i = 0; i < info.tickers.length; i += concurrency) {
+            const batch = info.tickers.slice(i, i + concurrency);
+            const batchResults = await Promise.all(batch.map(async (t) => {
+                const r = await compute30dReturn(t);
+                return r ? { ticker: t, ...r } : null;
+            }));
+            for (const r of batchResults)
+                if (r)
+                    results.push(r);
+        }
+        if (results.length === 0) {
+            sectors.push({
+                sector_key: key,
+                label: info.label,
+                count: 0,
+                avg_return_30d: null,
+                top: [],
+                bottom: [],
+            });
+            continue;
+        }
+        const avg = results.reduce((s, r) => s + r.return_30d, 0) / results.length;
+        const sorted = [...results].sort((a, b) => b.return_30d - a.return_30d);
+        sectors.push({
+            sector_key: key,
+            label: info.label,
+            count: results.length,
+            avg_return_30d: avg,
+            top: sorted.slice(0, 3),
+            bottom: sorted.slice(-2).reverse(),
+        });
+    }
+    // 依 avg_return 降序
+    sectors.sort((a, b) => {
+        const va = a.avg_return_30d ?? -Infinity;
+        const vb = b.avg_return_30d ?? -Infinity;
+        return vb - va;
+    });
+    cacheSet(cacheKey, sectors);
+    // 順便讓未使用的 fetchTaiwanStockInfo 不被 tsc 抱怨（保留供將來擴充）
+    void finmindService_1.fetchTaiwanStockInfo;
+    return sectors;
+}
+exports.getSectorHeatmap = getSectorHeatmap;
+// ─────────────────────────────────────────────
+// JS 內建簡易回測（Quick Backtest）
+// ─────────────────────────────────────────────
+const finmindService_2 = require("./finmindService");
+const fmpService_1 = require("./fmpService");
+async function fetchPrices(ticker, days) {
+    const lower = ticker.toLowerCase();
+    const tw = lower.replace(/\.tw$/, '');
+    const us = lower.replace(/\.us$/, '');
+    if (/^\d{4,6}$/.test(tw)) {
+        const rows = await (0, finmindService_1.fetchTaiwanStockPrice)(tw, days);
+        return rows.map((r) => ({ date: r.date, close: r.close }));
+    }
+    // try FMP first
+    try {
+        const rows = await (0, fmpService_1.fmpHistoricalPrice)(us.toUpperCase());
+        const cutoff = Date.now() - days * 86400000;
+        return rows
+            .filter((r) => new Date(r.date).getTime() >= cutoff)
+            .sort((a, b) => (a.date < b.date ? -1 : 1))
+            .map((r) => ({ date: r.date, close: r.price }));
+    }
+    catch {
+        const rows = await (0, finmindService_2.fetchUSStockPrice)(us, days);
+        return rows.map((r) => ({ date: r.date, close: r.Close }));
+    }
+}
+function sma(values, period) {
+    const out = [];
+    let sum = 0;
+    for (let i = 0; i < values.length; i++) {
+        sum += values[i];
+        if (i >= period)
+            sum -= values[i - period];
+        out.push(i >= period - 1 ? sum / period : null);
+    }
+    return out;
+}
+function rsiSeries(values, period) {
+    const out = new Array(values.length).fill(null);
+    if (values.length < period + 1)
+        return out;
+    let avgGain = 0;
+    let avgLoss = 0;
+    for (let i = 1; i <= period; i++) {
+        const diff = values[i] - values[i - 1];
+        if (diff >= 0)
+            avgGain += diff;
+        else
+            avgLoss -= diff;
+    }
+    avgGain /= period;
+    avgLoss /= period;
+    out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    for (let i = period + 1; i < values.length; i++) {
+        const diff = values[i] - values[i - 1];
+        const gain = diff > 0 ? diff : 0;
+        const loss = diff < 0 ? -diff : 0;
+        avgGain = (avgGain * (period - 1) + gain) / period;
+        avgLoss = (avgLoss * (period - 1) + loss) / period;
+        out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    }
+    return out;
+}
+async function runQuickBacktest(params) {
+    const fast = params.fast ?? 20;
+    const slow = params.slow ?? 60;
+    const rsiP = params.rsi_period ?? 14;
+    const rsiBuy = params.rsi_buy ?? 30;
+    const rsiSell = params.rsi_sell ?? 70;
+    const days = params.days ?? 730;
+    const rows = await fetchPrices(params.ticker, days);
+    if (rows.length < 100) {
+        return {
+            ticker: params.ticker,
+            strategy: params.strategy,
+            params: { fast, slow, rsi_period: rsiP, rsi_buy: rsiBuy, rsi_sell: rsiSell, days },
+            count: rows.length,
+            date_range: { start: rows[0]?.date || '', end: rows[rows.length - 1]?.date || '' },
+            equity_curve: [],
+            trades: [],
+            metrics: {
+                final_equity: 1,
+                buy_hold_equity: 1,
+                total_return_pct: 0,
+                sharpe_annualized: null,
+                max_drawdown_pct: 0,
+                trade_count: 0,
+                win_rate: null,
+            },
+            error: `資料筆數不足（${rows.length} < 100）`,
+        };
+    }
+    const closes = rows.map((r) => r.close);
+    let entries = [];
+    let exits = [];
+    if (params.strategy === 'sma_cross') {
+        const f = sma(closes, fast);
+        const s = sma(closes, slow);
+        entries = closes.map((_, i) => {
+            const fi = f[i];
+            const si = s[i];
+            const fp = i > 0 ? f[i - 1] : null;
+            const sp = i > 0 ? s[i - 1] : null;
+            return fi !== null && si !== null && fp !== null && sp !== null && fp <= sp && fi > si;
+        });
+        exits = closes.map((_, i) => {
+            const fi = f[i];
+            const si = s[i];
+            const fp = i > 0 ? f[i - 1] : null;
+            const sp = i > 0 ? s[i - 1] : null;
+            return fi !== null && si !== null && fp !== null && sp !== null && fp >= sp && fi < si;
+        });
+    }
+    else if (params.strategy === 'rsi_reversion') {
+        const r = rsiSeries(closes, rsiP);
+        entries = closes.map((_, i) => {
+            const ri = r[i];
+            return ri !== null && ri < rsiBuy;
+        });
+        exits = closes.map((_, i) => {
+            const ri = r[i];
+            return ri !== null && ri > rsiSell;
+        });
+    }
+    // 模擬：long-only，下一根開盤進場
+    let position = 0;
+    const positions = [];
+    for (let i = 0; i < closes.length; i++) {
+        positions.push(position);
+        if (position === 0 && entries[i])
+            position = 1;
+        else if (position === 1 && exits[i])
+            position = 0;
+    }
+    // strategy_returns = position[t-1] * (close[t]/close[t-1] - 1)
+    const equityCurve = [];
+    let equity = 1;
+    let buyHold = 1;
+    for (let i = 0; i < closes.length; i++) {
+        const ret = i > 0 ? closes[i] / closes[i - 1] - 1 : 0;
+        const stratRet = i > 0 ? positions[i - 1] * ret : 0;
+        equity *= 1 + stratRet;
+        buyHold *= 1 + ret;
+        equityCurve.push({
+            date: rows[i].date,
+            close: closes[i],
+            equity,
+            buy_hold: buyHold,
+            position: positions[i],
+        });
+    }
+    // Trades
+    const trades = [];
+    let entryIdx = -1;
+    for (let i = 1; i < positions.length; i++) {
+        if (positions[i - 1] === 0 && positions[i] === 1)
+            entryIdx = i;
+        else if (positions[i - 1] === 1 && positions[i] === 0 && entryIdx >= 0) {
+            const entryPrice = closes[entryIdx];
+            const exitPrice = closes[i];
+            trades.push({
+                entry_date: rows[entryIdx].date,
+                entry_price: entryPrice,
+                exit_date: rows[i].date,
+                exit_price: exitPrice,
+                return_pct: ((exitPrice - entryPrice) / entryPrice) * 100,
+            });
+            entryIdx = -1;
+        }
+    }
+    // 還在持倉中：mark to market
+    if (positions[positions.length - 1] === 1 && entryIdx >= 0) {
+        const entryPrice = closes[entryIdx];
+        const exitPrice = closes[closes.length - 1];
+        trades.push({
+            entry_date: rows[entryIdx].date,
+            entry_price: entryPrice,
+            exit_date: rows[rows.length - 1].date,
+            exit_price: exitPrice,
+            return_pct: ((exitPrice - entryPrice) / entryPrice) * 100,
+        });
+    }
+    // Metrics
+    const dailyReturns = equityCurve.map((p, i) => (i > 0 ? p.equity / equityCurve[i - 1].equity - 1 : 0));
+    const meanRet = dailyReturns.reduce((a, b) => a + b, 0) / dailyReturns.length;
+    const variance = dailyReturns.reduce((s, x) => s + (x - meanRet) ** 2, 0) / Math.max(1, dailyReturns.length - 1);
+    const stdRet = Math.sqrt(variance);
+    const sharpe = stdRet > 0 ? (meanRet / stdRet) * Math.sqrt(252) : null;
+    let peak = 1;
+    let maxDD = 0;
+    for (const p of equityCurve) {
+        if (p.equity > peak)
+            peak = p.equity;
+        const dd = (p.equity / peak - 1) * 100;
+        if (dd < maxDD)
+            maxDD = dd;
+    }
+    const wins = trades.filter((t) => t.return_pct > 0).length;
+    const losses = trades.filter((t) => t.return_pct < 0).length;
+    const winRate = wins + losses > 0 ? wins / (wins + losses) : null;
+    return {
+        ticker: params.ticker,
+        strategy: params.strategy,
+        params: { fast, slow, rsi_period: rsiP, rsi_buy: rsiBuy, rsi_sell: rsiSell, days },
+        count: rows.length,
+        date_range: { start: rows[0].date, end: rows[rows.length - 1].date },
+        equity_curve: equityCurve,
+        trades,
+        metrics: {
+            final_equity: equity,
+            buy_hold_equity: buyHold,
+            total_return_pct: (equity - 1) * 100,
+            sharpe_annualized: sharpe,
+            max_drawdown_pct: maxDD,
+            trade_count: trades.length,
+            win_rate: winRate,
+        },
+    };
+}
+exports.runQuickBacktest = runQuickBacktest;

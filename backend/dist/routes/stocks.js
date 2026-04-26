@@ -7,6 +7,7 @@ const finmindService_1 = require("../services/finmindService");
 const fmpService_1 = require("../services/fmpService");
 const strategyService_1 = require("../services/strategyService");
 const macroService_1 = require("../services/macroService");
+const eventService_1 = require("../services/eventService");
 const cryptoService_1 = require("../services/cryptoService");
 const router = (0, express_1.Router)();
 // GET /api/stocks/disclaimer
@@ -364,6 +365,63 @@ router.get('/finmind/price', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] finmind/price error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// POST /api/stocks/upcoming-events
+router.post('/upcoming-events', async (req, res) => {
+    try {
+        const { tickers, horizon_days } = req.body || {};
+        if (!Array.isArray(tickers)) {
+            return res.status(400).json({ error: 'tickers 為必填（陣列）' });
+        }
+        const horizon = typeof horizon_days === 'number' && horizon_days > 0 && horizon_days <= 60 ? horizon_days : 14;
+        const events = await (0, eventService_1.getUpcomingEvents)(tickers.map((t) => String(t || '').trim()).filter(Boolean), horizon);
+        res.json({ success: true, horizon_days: horizon, count: events.length, events });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] upcoming-events error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/sector-heatmap
+router.get('/sector-heatmap', async (_req, res) => {
+    try {
+        const sectors = await (0, eventService_1.getSectorHeatmap)();
+        res.json({ success: true, sectors });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] sector-heatmap error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// POST /api/stocks/quick-backtest
+router.post('/quick-backtest', async (req, res) => {
+    try {
+        const { ticker, strategy, fast, slow, rsi_period, rsi_buy, rsi_sell, days } = req.body || {};
+        if (!ticker || typeof ticker !== 'string') {
+            return res.status(400).json({ error: 'ticker 為必填' });
+        }
+        if (strategy !== 'sma_cross' && strategy !== 'rsi_reversion') {
+            return res.status(400).json({ error: 'strategy 必須是 sma_cross 或 rsi_reversion' });
+        }
+        const result = await (0, eventService_1.runQuickBacktest)({
+            ticker: ticker.trim(),
+            strategy,
+            fast: typeof fast === 'number' ? fast : undefined,
+            slow: typeof slow === 'number' ? slow : undefined,
+            rsi_period: typeof rsi_period === 'number' ? rsi_period : undefined,
+            rsi_buy: typeof rsi_buy === 'number' ? rsi_buy : undefined,
+            rsi_sell: typeof rsi_sell === 'number' ? rsi_sell : undefined,
+            days: typeof days === 'number' ? days : undefined,
+        });
+        res.json({ success: true, result });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] quick-backtest error:', message);
         res.status(500).json({ error: message });
     }
 });

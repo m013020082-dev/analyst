@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity, Calendar, Grid3x3 } from 'lucide-react';
 import clsx from 'clsx';
 import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
 import { useStocksKeyboard } from './useStocksKeyboard';
@@ -15,6 +15,8 @@ import { MomentumPanel } from './MomentumPanel';
 import { PairTradingPanel } from './PairTradingPanel';
 import { DiscoverPanel } from './DiscoverPanel';
 import { MacroPanel } from './MacroPanel';
+import { EarningsPanel } from './EarningsPanel';
+import { SectorHeatmapPanel } from './SectorHeatmapPanel';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 import { StocksDashboard } from './StocksDashboard';
 
@@ -67,6 +69,8 @@ const BASIC_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ class
   { id: 'discover', label: '潛力股雷達', icon: Radar, color: 'bg-pink-700' },
   { id: 'momentum', label: '動能排行', icon: Flame, color: 'bg-orange-700' },
   { id: 'macro', label: '大盤擇時', icon: Activity, color: 'bg-cyan-700' },
+  { id: 'earnings', label: '財報日曆', icon: Calendar, color: 'bg-rose-700' },
+  { id: 'heatmap', label: '產業熱力圖', icon: Grid3x3, color: 'bg-teal-700' },
 ];
 
 const ADVANCED_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
@@ -321,6 +325,8 @@ export function StocksTab() {
           {subTab === 'momentum' && <MomentumPanel />}
           {subTab === 'discover' && <DiscoverPanel />}
           {subTab === 'macro' && <MacroPanel />}
+          {subTab === 'earnings' && <EarningsPanel />}
+          {subTab === 'heatmap' && <SectorHeatmapPanel />}
           {subTab === 'pair' && <PairTradingPanel />}
           {subTab === 'opinion' && (
             <StockOpinionPanel

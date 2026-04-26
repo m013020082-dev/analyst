@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useEffect } from 'react';
-import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, AlertTriangle, Database, FileCode2, Link2 } from 'lucide-react';
-import { getBacktestPlan, BacktestPlanResult } from '../../api/client';
+import { useEffect, useState } from 'react';
+import { LineChart, Loader2, ArrowDownToLine, ArrowUpFromLine, Scale, Target, AlertTriangle, Database, FileCode2, Link2, Zap } from 'lucide-react';
+import clsx from 'clsx';
+import { getBacktestPlan, BacktestPlanResult, runQuickBacktest, QuickBacktestResult, BacktestStrategy } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { backtestToMarkdown, backtestToPython, downloadPython } from './exportUtils';
 import { useAnalysisHistory } from './useAnalysisHistory';
@@ -34,6 +34,37 @@ export function BacktestPlanPanel({ pendingQuery, onPendingConsumed }: BacktestP
     key: 'stock_history_backtest',
     makeLabel: (r) => `${r.strategy.slice(0, 30)}${r.strategy.length > 30 ? '…' : ''} · ${r.market}`,
   });
+
+  // ─── 簡易回測 state ───
+  const [qbTicker, setQbTicker] = useState('2330');
+  const [qbStrategy, setQbStrategy] = useState<BacktestStrategy>('sma_cross');
+  const [qbDays, setQbDays] = useState(730);
+  const [qbLoading, setQbLoading] = useState(false);
+  const [qbResult, setQbResult] = useState<QuickBacktestResult | null>(null);
+  const [qbError, setQbError] = useState<string | null>(null);
+
+  const handleQuickBacktest = async () => {
+    if (!qbTicker.trim()) {
+      setQbError('請輸入 ticker');
+      return;
+    }
+    setQbError(null);
+    setQbLoading(true);
+    setQbResult(null);
+    try {
+      const { result: r } = await runQuickBacktest({
+        ticker: qbTicker.trim(),
+        strategy: qbStrategy,
+        days: qbDays,
+      });
+      if (r.error) setQbError(r.error);
+      else setQbResult(r);
+    } catch (err) {
+      setQbError(err instanceof Error ? err.message : '回測失敗');
+    } finally {
+      setQbLoading(false);
+    }
+  };
 
   const runAnalysis = async (target: string, targetMarket: string, targetPeriod: string) => {
     if (!target.trim()) {
@@ -310,6 +341,230 @@ export function BacktestPlanPanel({ pendingQuery, onPendingConsumed }: BacktestP
           </div>
         </div>
       )}
+
+      {/* ───── 簡易回測（不需 AI 計畫）───── */}
+      <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
+        <h2 className="text-sm font-semibold text-gray-200 mb-3 flex items-center gap-2">
+          <Zap className="w-4 h-4 text-yellow-400" />
+          簡易回測（瀏覽器內計算）
+        </h2>
+        <div className="text-[11px] text-gray-500 mb-3">
+          內建兩種典型策略，後端拉真實 K 線後在伺服器計算 equity curve。不需要下載 Python。
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">Ticker</label>
+            <input
+              value={qbTicker}
+              onChange={(e) => setQbTicker(e.target.value)}
+              placeholder="2330 / aapl / BTC"
+              className="w-full px-3 py-1.5 bg-gray-800 border border-gray-700 rounded text-sm text-gray-200 focus:outline-none focus:border-yellow-500 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">策略</label>
+            <select
+              value={qbStrategy}
+              onChange={(e) => setQbStrategy(e.target.value as BacktestStrategy)}
+              className="w-full px-3 py-1.5 bg-gray-800 border border-gray-700 rounded text-sm text-gray-200 focus:outline-none focus:border-yellow-500"
+            >
+              <option value="sma_cross">SMA 黃金交叉（20/60）</option>
+              <option value="rsi_reversion">RSI 均值回歸（買進&lt;30, 賣出&gt;70）</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">回測期間</label>
+            <select
+              value={qbDays}
+              onChange={(e) => setQbDays(Number(e.target.value))}
+              className="w-full px-3 py-1.5 bg-gray-800 border border-gray-700 rounded text-sm text-gray-200 focus:outline-none focus:border-yellow-500"
+            >
+              <option value={365}>1 年</option>
+              <option value={730}>2 年</option>
+              <option value={1095}>3 年</option>
+              <option value={1825}>5 年</option>
+            </select>
+          </div>
+        </div>
+
+        <button
+          onClick={handleQuickBacktest}
+          disabled={qbLoading}
+          className="w-full px-4 py-2 bg-yellow-700 hover:bg-yellow-600 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-medium rounded flex items-center justify-center gap-2 transition-colors"
+        >
+          {qbLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+          執行回測
+        </button>
+
+        {qbError && (
+          <div className="mt-3 px-3 py-2 bg-red-900/20 border border-red-800 rounded text-red-400 text-xs">
+            {qbError}
+          </div>
+        )}
+
+        {qbResult && (
+          <div className="mt-4 space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="bg-gray-800/50 border border-gray-700 rounded p-3">
+                <div className="text-[10px] text-gray-500 mb-1">策略總報酬</div>
+                <div className={clsx(
+                  'text-lg font-bold tabular-nums',
+                  qbResult.metrics.total_return_pct > 0 ? 'text-emerald-300' : 'text-rose-300'
+                )}>
+                  {qbResult.metrics.total_return_pct >= 0 ? '+' : ''}{qbResult.metrics.total_return_pct.toFixed(1)}%
+                </div>
+              </div>
+              <div className="bg-gray-800/50 border border-gray-700 rounded p-3">
+                <div className="text-[10px] text-gray-500 mb-1">買入持有對照</div>
+                <div className={clsx(
+                  'text-lg font-bold tabular-nums',
+                  qbResult.metrics.buy_hold_equity > 1 ? 'text-emerald-300' : 'text-rose-300'
+                )}>
+                  {((qbResult.metrics.buy_hold_equity - 1) * 100).toFixed(1)}%
+                </div>
+              </div>
+              <div className="bg-gray-800/50 border border-gray-700 rounded p-3">
+                <div className="text-[10px] text-gray-500 mb-1">Sharpe (年化)</div>
+                <div className="text-lg font-bold text-cyan-300 tabular-nums">
+                  {qbResult.metrics.sharpe_annualized !== null
+                    ? qbResult.metrics.sharpe_annualized.toFixed(2)
+                    : '—'}
+                </div>
+              </div>
+              <div className="bg-gray-800/50 border border-gray-700 rounded p-3">
+                <div className="text-[10px] text-gray-500 mb-1">最大回撤</div>
+                <div className="text-lg font-bold text-rose-300 tabular-nums">
+                  {qbResult.metrics.max_drawdown_pct.toFixed(1)}%
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-gray-800/30 border border-gray-700 rounded p-2">
+                交易次數：<span className="font-mono text-gray-200">{qbResult.metrics.trade_count}</span>
+              </div>
+              <div className="bg-gray-800/30 border border-gray-700 rounded p-2">
+                勝率：<span className="font-mono text-gray-200">
+                  {qbResult.metrics.win_rate !== null
+                    ? `${(qbResult.metrics.win_rate * 100).toFixed(1)}%`
+                    : '—'}
+                </span>
+              </div>
+            </div>
+
+            {/* Equity curve SVG */}
+            <QuickBacktestChart result={qbResult} />
+
+            <div className="text-[11px] text-gray-500">
+              {qbResult.date_range.start} ~ {qbResult.date_range.end} · {qbResult.count} 個交易日 · 純 long-only
+              · 不含手續費 / 滑價 / 稅
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function QuickBacktestChart({ result }: { result: QuickBacktestResult }) {
+  const W = 600;
+  const H = 200;
+  const PAD_L = 40;
+  const PAD_R = 8;
+  const PAD_T = 8;
+  const PAD_B = 22;
+
+  const points = result.equity_curve;
+  if (points.length === 0) return null;
+  const equityVals = points.map((p) => p.equity);
+  const bhVals = points.map((p) => p.buy_hold);
+  const all = [...equityVals, ...bhVals];
+  const yMin = Math.min(...all);
+  const yMax = Math.max(...all);
+  const innerW = W - PAD_L - PAD_R;
+  const innerH = H - PAD_T - PAD_B;
+  const xStep = points.length > 1 ? innerW / (points.length - 1) : 0;
+  const yScale = (v: number) => PAD_T + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+  const eqPath = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${(PAD_L + i * xStep).toFixed(2)},${yScale(p.equity).toFixed(2)}`)
+    .join(' ');
+  const bhPath = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${(PAD_L + i * xStep).toFixed(2)},${yScale(p.buy_hold).toFixed(2)}`)
+    .join(' ');
+
+  // 持倉區間（綠色背景帶）
+  const positionBands: { x1: number; x2: number }[] = [];
+  let inPos = false;
+  let startIdx = 0;
+  for (let i = 0; i < points.length; i++) {
+    if (!inPos && points[i].position === 1) {
+      inPos = true;
+      startIdx = i;
+    } else if (inPos && points[i].position === 0) {
+      inPos = false;
+      positionBands.push({ x1: PAD_L + startIdx * xStep, x2: PAD_L + i * xStep });
+    }
+  }
+  if (inPos) positionBands.push({ x1: PAD_L + startIdx * xStep, x2: PAD_L + (points.length - 1) * xStep });
+
+  return (
+    <div className="bg-gray-900 border border-gray-800 rounded p-3">
+      <div className="text-xs font-semibold text-gray-300 mb-1">資金曲線（持倉期間以綠色背景標示）</div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full" style={{ height: H }}>
+        {positionBands.map((b, i) => (
+          <rect
+            key={i}
+            x={b.x1}
+            y={PAD_T}
+            width={b.x2 - b.x1}
+            height={innerH}
+            fill="#10b981"
+            opacity={0.08}
+          />
+        ))}
+        {[0.25, 0.5, 0.75].map((p) => (
+          <line
+            key={p}
+            x1={PAD_L}
+            x2={W - PAD_R}
+            y1={PAD_T + innerH * (1 - p)}
+            y2={PAD_T + innerH * (1 - p)}
+            className="stroke-gray-800"
+            strokeWidth={1}
+          />
+        ))}
+        <text x={PAD_L - 4} y={yScale(yMin) + 3} textAnchor="end" className="fill-gray-500" style={{ fontSize: 10 }}>
+          {yMin.toFixed(2)}
+        </text>
+        <text x={PAD_L - 4} y={yScale(yMax) + 3} textAnchor="end" className="fill-gray-500" style={{ fontSize: 10 }}>
+          {yMax.toFixed(2)}
+        </text>
+        <text x={PAD_L - 4} y={yScale(1) + 3} textAnchor="end" className="fill-gray-500" style={{ fontSize: 10 }}>
+          1.00
+        </text>
+        <line x1={PAD_L} x2={W - PAD_R} y1={yScale(1)} y2={yScale(1)} stroke="#6b7280" strokeWidth={1} strokeDasharray="3 3" opacity={0.5} />
+        <path d={bhPath} fill="none" stroke="#94a3b8" strokeWidth={1} strokeDasharray="3 3" />
+        <path d={eqPath} fill="none" stroke="#fbbf24" strokeWidth={1.5} />
+
+        <text x={PAD_L} y={H - 6} className="fill-gray-500" style={{ fontSize: 10 }}>
+          {points[0].date}
+        </text>
+        <text x={W - PAD_R} y={H - 6} textAnchor="end" className="fill-gray-500" style={{ fontSize: 10 }}>
+          {points[points.length - 1].date}
+        </text>
+      </svg>
+      <div className="flex gap-3 text-[10px] text-gray-500 px-2 pt-1">
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-0.5 bg-yellow-400" /> 策略
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 border-t border-dashed border-gray-500" /> 買入持有
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-2 bg-emerald-500/20 rounded-sm" /> 持倉中
+        </span>
+      </div>
     </div>
   );
 }
