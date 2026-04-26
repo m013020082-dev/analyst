@@ -346,6 +346,63 @@ router.get('/finmind/price', async (req, res) => {
         res.status(500).json({ error: message });
     }
 });
+// GET /api/stocks/universes
+// 取得預設 universe 清單
+router.get('/universes', (_req, res) => {
+    const list = Object.entries(strategyService_1.TW_UNIVERSES).map(([key, v]) => ({
+        key,
+        label: v.label,
+        count: v.tickers.length,
+    }));
+    res.json({ success: true, universes: list });
+});
+// POST /api/stocks/discover
+// 潛力股雷達：給 universe + 篩選條件，掃出符合的潛力股
+router.post('/discover', async (req, res) => {
+    try {
+        const { universe, custom_tickers, mode, min_yoy, min_streak, min_price_3m, min_price_6m } = req.body || {};
+        // 決定要掃的 ticker 列表
+        let tickers = [];
+        if (typeof universe === 'string' && strategyService_1.TW_UNIVERSES[universe]) {
+            tickers = strategyService_1.TW_UNIVERSES[universe].tickers;
+        }
+        else if (Array.isArray(custom_tickers)) {
+            tickers = custom_tickers.map((t) => String(t || '').trim()).filter(Boolean);
+        }
+        else {
+            return res.status(400).json({ error: 'universe 或 custom_tickers 必須擇一提供' });
+        }
+        if (tickers.length === 0) {
+            return res.status(400).json({ error: '沒有可掃描的 ticker' });
+        }
+        if (tickers.length > 30) {
+            return res.status(400).json({ error: '一次最多掃 30 檔（避免 quota 爆掉）' });
+        }
+        const validModes = ['revenue_growth', 'price_momentum', 'dual'];
+        const m = validModes.includes(mode) ? mode : 'dual';
+        const rows = await (0, strategyService_1.discoverPotentialStocks)({
+            tickers,
+            mode: m,
+            min_yoy: typeof min_yoy === 'number' ? min_yoy : undefined,
+            min_streak: typeof min_streak === 'number' ? min_streak : undefined,
+            min_price_3m: typeof min_price_3m === 'number' ? min_price_3m : undefined,
+            min_price_6m: typeof min_price_6m === 'number' ? min_price_6m : undefined,
+        });
+        res.json({
+            success: true,
+            universe: universe || 'custom',
+            mode: m,
+            total: rows.length,
+            passing: rows.filter((r) => r.passes).length,
+            rows,
+        });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] discover error:', message);
+        res.status(500).json({ error: message });
+    }
+});
 // POST /api/stocks/momentum
 // 動能排行：給一組 ticker 算 1/3/6 個月與 YTD 報酬
 router.post('/momentum', async (req, res) => {

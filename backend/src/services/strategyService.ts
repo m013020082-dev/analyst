@@ -4,7 +4,7 @@
  * 共用 fetchTaiwanStockPrice / fmpHistoricalPrice 抓資料，純函式計算 metrics。
  */
 
-import { fetchTaiwanStockPrice, fetchUSStockPrice, PriceRow } from './finmindService';
+import { fetchTaiwanStockPrice, fetchUSStockPrice, fetchMonthRevenue, PriceRow } from './finmindService';
 import { fmpHistoricalPrice, FmpHistoricalLight } from './fmpService';
 
 // ─────────────────────────────────────────────
@@ -238,6 +238,191 @@ function ols(ys: number[], xs: number[]): { intercept: number; slope: number } {
   const slope = denom === 0 ? 0 : num / denom;
   const intercept = my - slope * mx;
   return { intercept, slope };
+}
+
+// ─────────────────────────────────────────────
+// 潛力股雷達（Potential Stocks Radar）
+// ─────────────────────────────────────────────
+export type StrategyMode = 'revenue_growth' | 'price_momentum' | 'dual';
+
+// 預設 universe（精選清單，避免一次掃太多檔）
+export const TW_UNIVERSES: Record<string, { label: string; tickers: string[] }> = {
+  tw_semi: {
+    label: '台股半導體',
+    tickers: ['2330', '2454', '3034', '3711', '2379', '3008', '6533', '8112', '5347', '6515', '3231', '2449'],
+  },
+  tw_electronics: {
+    label: '台股電子大廠',
+    tickers: ['2317', '2354', '2382', '2308', '2412', '3017', '2376', '2353', '3037', '2474', '4938', '6669'],
+  },
+  tw_finance: {
+    label: '台股金融',
+    tickers: ['2882', '2881', '2891', '2884', '2886', '2885', '2890', '5880', '2887', '2892'],
+  },
+  tw_traditional: {
+    label: '台股傳產 / 民生',
+    tickers: ['1101', '1216', '1301', '1303', '2002', '2105', '2204', '2912', '9904', '2207'],
+  },
+  tw_ai: {
+    label: '台股 AI 受惠概念',
+    tickers: ['2330', '2454', '3231', '2376', '3034', '2379', '6669', '6515', '8016', '3661'],
+  },
+};
+
+interface RevenueScore {
+  latest_revenue: number | null;
+  latest_yoy: number | null;
+  yoy_3m_avg: number | null;
+  positive_yoy_streak: number; // 連續 YoY > 0 的月數
+}
+
+function computeRevenueScore(rows: { date: string; revenue: number; revenue_year: number; revenue_month: number }[]): RevenueScore {
+  if (rows.length === 0) {
+    return { latest_revenue: null, latest_yoy: null, yoy_3m_avg: null, positive_yoy_streak: 0 };
+  }
+  const sorted = [...rows].sort((a, b) => (a.date < b.date ? 1 : -1));
+  const yoyList: number[] = [];
+  for (const r of sorted) {
+    const yearAgo = sorted.find(
+      (x) => x.revenue_year === r.revenue_year - 1 && x.revenue_month === r.revenue_month
+    );
+    if (yearAgo && yearAgo.revenue > 0) {
+      yoyList.push(((r.revenue - yearAgo.revenue) / yearAgo.revenue) * 100);
+    } else {
+      yoyList.push(NaN);
+    }
+  }
+  const recentYoy = yoyList.filter((y) => Number.isFinite(y)).slice(0, 3);
+  let streak = 0;
+  for (const y of yoyList) {
+    if (Number.isFinite(y) && y > 0) streak++;
+    else break;
+  }
+  return {
+    latest_revenue: sorted[0].revenue,
+    latest_yoy: Number.isFinite(yoyList[0]) ? yoyList[0] : null,
+    yoy_3m_avg: recentYoy.length > 0 ? recentYoy.reduce((a, b) => a + b, 0) / recentYoy.length : null,
+    positive_yoy_streak: streak,
+  };
+}
+
+export interface DiscoverRow {
+  ticker: string;
+  market: 'tw' | 'us' | 'unknown';
+  latest_close: number | null;
+  return_3m: number | null;
+  return_6m: number | null;
+  revenue_yoy_latest: number | null;
+  revenue_yoy_3m: number | null;
+  positive_yoy_streak: number;
+  composite_score: number | null;
+  passes: boolean;
+  error?: string;
+}
+
+export interface DiscoverParams {
+  tickers: string[];
+  mode: StrategyMode;
+  min_yoy?: number;          // revenue_yoy 門檻（%）
+  min_streak?: number;       // 連續正成長月數門檻
+  min_price_3m?: number;     // 3M 報酬門檻（%）
+  min_price_6m?: number;     // 6M 報酬門檻（%）
+}
+
+export async function discoverPotentialStocks(params: DiscoverParams): Promise<DiscoverRow[]> {
+  const { tickers, mode } = params;
+  const min_yoy = params.min_yoy ?? 10;
+  const min_streak = params.min_streak ?? 2;
+  const min_price_3m = params.min_price_3m ?? 5;
+  const min_price_6m = params.min_price_6m ?? 0;
+
+  // 用 Promise.all 但並行限制（每次最多 5 個）
+  const concurrency = 5;
+  const results: DiscoverRow[] = [];
+  for (let i = 0; i < tickers.length; i += concurrency) {
+    const batch = tickers.slice(i, i + concurrency);
+    const batchResults = await Promise.all(
+      batch.map(async (ticker) => {
+        try {
+          const isTW = /^\d{4,6}$/.test(ticker.replace(/\.tw$/i, ''));
+          const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.us$/i, '');
+
+          const pricePromise = fetchDailyCloses(ticker, 200);
+          const revenuePromise = isTW ? fetchMonthRevenue(cleanTicker, 24).catch(() => []) : Promise.resolve([]);
+          const [priceData, revenueRows] = await Promise.all([pricePromise, revenuePromise]);
+
+          const last = priceData.rows[priceData.rows.length - 1];
+          const return3m = returnPct(priceData.rows, 90);
+          const return6m = returnPct(priceData.rows, 180);
+          const rev = computeRevenueScore(revenueRows);
+
+          // 評分（兩者皆 % 形式）
+          let score: number | null = null;
+          if (mode === 'revenue_growth') {
+            score = rev.yoy_3m_avg;
+          } else if (mode === 'price_momentum') {
+            score = return3m !== null && return6m !== null ? (return3m + return6m) / 2 : return3m;
+          } else {
+            // dual：營收 60% + 價格 40%
+            const r = rev.yoy_3m_avg;
+            const p = return3m !== null && return6m !== null ? (return3m + return6m) / 2 : return3m;
+            if (r !== null && p !== null) score = r * 0.6 + p * 0.4;
+            else if (r !== null) score = r;
+            else if (p !== null) score = p;
+          }
+
+          // 門檻判斷
+          let passes = true;
+          if (mode === 'revenue_growth' || mode === 'dual') {
+            if (rev.yoy_3m_avg === null || rev.yoy_3m_avg < min_yoy) passes = false;
+            if (rev.positive_yoy_streak < min_streak) passes = false;
+          }
+          if (mode === 'price_momentum' || mode === 'dual') {
+            if (return3m === null || return3m < min_price_3m) passes = false;
+            if (return6m === null || return6m < min_price_6m) passes = false;
+          }
+
+          return {
+            ticker: cleanTicker,
+            market: priceData.market,
+            latest_close: last ? last.close : null,
+            return_3m: return3m,
+            return_6m: return6m,
+            revenue_yoy_latest: rev.latest_yoy,
+            revenue_yoy_3m: rev.yoy_3m_avg,
+            positive_yoy_streak: rev.positive_yoy_streak,
+            composite_score: score,
+            passes,
+          } as DiscoverRow;
+        } catch (err) {
+          return {
+            ticker,
+            market: 'unknown' as const,
+            latest_close: null,
+            return_3m: null,
+            return_6m: null,
+            revenue_yoy_latest: null,
+            revenue_yoy_3m: null,
+            positive_yoy_streak: 0,
+            composite_score: null,
+            passes: false,
+            error: err instanceof Error ? err.message : 'fetch error',
+          };
+        }
+      })
+    );
+    results.push(...batchResults);
+  }
+
+  // 排序：先 passes 再 score（高到低）
+  results.sort((a, b) => {
+    if (a.passes !== b.passes) return a.passes ? -1 : 1;
+    if (a.composite_score === null) return 1;
+    if (b.composite_score === null) return -1;
+    return b.composite_score - a.composite_score;
+  });
+
+  return results;
 }
 
 export async function computePairAnalysis(

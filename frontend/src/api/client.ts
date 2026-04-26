@@ -884,6 +884,62 @@ export async function getPairAnalysis(
   return response.data;
 }
 
+// ─── 潛力股雷達 ───
+export interface UniverseInfo {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export async function getUniverses(): Promise<{ universes: UniverseInfo[] }> {
+  const response = await api.get<{ universes: UniverseInfo[]; success: boolean }>('/stocks/universes');
+  return response.data;
+}
+
+export type DiscoverMode = 'revenue_growth' | 'price_momentum' | 'dual';
+
+export interface DiscoverRow {
+  ticker: string;
+  market: 'tw' | 'us' | 'unknown';
+  latest_close: number | null;
+  return_3m: number | null;
+  return_6m: number | null;
+  revenue_yoy_latest: number | null;
+  revenue_yoy_3m: number | null;
+  positive_yoy_streak: number;
+  composite_score: number | null;
+  passes: boolean;
+  error?: string;
+}
+
+export interface DiscoverParams {
+  universe?: string;
+  custom_tickers?: string[];
+  mode: DiscoverMode;
+  min_yoy?: number;
+  min_streak?: number;
+  min_price_3m?: number;
+  min_price_6m?: number;
+}
+
+export async function discoverPotentialStocks(params: DiscoverParams): Promise<{
+  universe: string;
+  mode: string;
+  total: number;
+  passing: number;
+  rows: DiscoverRow[];
+}> {
+  const response = await api.post<{
+    universe: string;
+    mode: string;
+    total: number;
+    passing: number;
+    rows: DiscoverRow[];
+    success: boolean;
+  }>('/stocks/discover', params);
+  return response.data;
+}
+
 export async function fetchPrices(ticker: string, days = 365): Promise<{
   ticker: string;
   symbol: string;
