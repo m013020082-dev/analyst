@@ -5,7 +5,8 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import {
-  getMacroSnapshot, getUpcomingEvents, MacroSnapshot, UpcomingEvent,
+  getMacroSnapshot, getUpcomingEvents, getSectorHeatmap,
+  MacroSnapshot, UpcomingEvent, SectorRow,
 } from '../../api/client';
 import { useWatchlist } from './useWatchlist';
 import { StockSubtab } from './stocksUrlState';
@@ -35,8 +36,10 @@ const ACTIONS: ActionCard[] = [
 export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
   const [macro, setMacro] = useState<MacroSnapshot | null>(null);
   const [events, setEvents] = useState<UpcomingEvent[]>([]);
+  const [sectors, setSectors] = useState<SectorRow[]>([]);
   const [searchTicker, setSearchTicker] = useState('');
   const [macroLoading, setMacroLoading] = useState(false);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const { entries: watchlist } = useWatchlist();
 
   useEffect(() => {
@@ -45,6 +48,12 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
       .then(({ snapshot }) => setMacro(snapshot))
       .catch(() => {})
       .finally(() => setMacroLoading(false));
+
+    setSuggestionsLoading(true);
+    getSectorHeatmap()
+      .then(({ sectors }) => setSectors(sectors))
+      .catch(() => {})
+      .finally(() => setSuggestionsLoading(false));
   }, []);
 
   useEffect(() => {
@@ -69,6 +78,22 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
       setSearchTicker('');
     }
   };
+
+  // 從熱力圖各產業 top 股聚合，按 30 日報酬排序，dedup 後取 top 8
+  const suggestions = (() => {
+    const seen = new Set<string>();
+    const all = sectors
+      .flatMap((s) => s.top.map((t) => ({ ticker: t.ticker, return_30d: t.return_30d, sector: s.label })))
+      .sort((a, b) => b.return_30d - a.return_30d);
+    const out: typeof all = [];
+    for (const s of all) {
+      if (seen.has(s.ticker)) continue;
+      seen.add(s.ticker);
+      out.push(s);
+      if (out.length >= 8) break;
+    }
+    return out;
+  })();
 
   return (
     <div className="space-y-4">
@@ -97,6 +122,49 @@ export function HomePanel({ onJumpTab, onAnalyzeTicker }: Props) {
         </div>
         <div className="text-[11px] text-gray-500 mt-1.5">
           自動偵測：4-6 數字 → 台股 (FinMind 真實財報)；字母 → 美股 (FMP)；BTC/ETH → 加密幣
+        </div>
+
+        {/* 今日推薦 chips */}
+        <div className="mt-3 pt-3 border-t border-gray-800">
+          <div className="flex items-center justify-between mb-1.5">
+            <div className="text-[11px] text-gray-400 flex items-center gap-1.5">
+              <Flame className="w-3 h-3 text-orange-400" />
+              今日推薦（依近 30 日報酬）
+              {suggestionsLoading && <Loader2 className="w-3 h-3 animate-spin text-gray-500" />}
+            </div>
+            <button
+              onClick={() => onJumpTab('heatmap')}
+              className="text-[11px] text-orange-400 hover:text-orange-300 underline underline-offset-2"
+            >
+              完整熱力圖 →
+            </button>
+          </div>
+          {suggestions.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {suggestions.map((s) => (
+                <button
+                  key={s.ticker}
+                  onClick={() => onAnalyzeTicker(s.ticker)}
+                  className={clsx(
+                    'flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs transition-colors',
+                    s.return_30d >= 30
+                      ? 'bg-emerald-900/30 text-emerald-200 border-emerald-700 hover:bg-emerald-900/50'
+                      : s.return_30d >= 15
+                        ? 'bg-emerald-900/20 text-emerald-300 border-emerald-800 hover:bg-emerald-900/40'
+                        : 'bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700'
+                  )}
+                  title={`${s.sector} · 近 30 日 +${s.return_30d.toFixed(1)}%`}
+                >
+                  <span className="font-mono font-semibold">{s.ticker}</span>
+                  <span className="text-[10px] opacity-80">+{s.return_30d.toFixed(1)}%</span>
+                </button>
+              ))}
+            </div>
+          ) : !suggestionsLoading ? (
+            <div className="text-[11px] text-gray-500">
+              載入推薦中... 或可直接輸入代碼分析
+            </div>
+          ) : null}
         </div>
       </div>
 
