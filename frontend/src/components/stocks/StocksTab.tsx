@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity, Calendar, Grid3x3 } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity, Calendar, Grid3x3, Home } from 'lucide-react';
 import clsx from 'clsx';
 import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
 import { useStocksKeyboard } from './useStocksKeyboard';
@@ -17,6 +17,7 @@ import { DiscoverPanel } from './DiscoverPanel';
 import { MacroPanel } from './MacroPanel';
 import { EarningsPanel } from './EarningsPanel';
 import { SectorHeatmapPanel } from './SectorHeatmapPanel';
+import { HomePanel } from './HomePanel';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 import { StocksDashboard } from './StocksDashboard';
 
@@ -62,26 +63,33 @@ function resetAllStockData() {
   }
 }
 
-const BASIC_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
-  { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700' },
-  { id: 'screener', label: '研究候選名單', icon: Filter, color: 'bg-emerald-700' },
-  { id: 'watchlist', label: '自選股', icon: Star, color: 'bg-yellow-700' },
-  { id: 'discover', label: '潛力股雷達', icon: Radar, color: 'bg-pink-700' },
-  { id: 'momentum', label: '動能排行', icon: Flame, color: 'bg-orange-700' },
-  { id: 'macro', label: '大盤擇時', icon: Activity, color: 'bg-cyan-700' },
-  { id: 'earnings', label: '財報日曆', icon: Calendar, color: 'bg-rose-700' },
-  { id: 'heatmap', label: '產業熱力圖', icon: Grid3x3, color: 'bg-teal-700' },
+interface TabDef { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string; group?: string }
+
+const HOME_TAB: TabDef = { id: 'home', label: '首頁', icon: Home, color: 'bg-gray-700' };
+
+const BASIC_TABS: TabDef[] = [
+  // 發現
+  { id: 'discover', label: '潛力股雷達', icon: Radar, color: 'bg-pink-700', group: '發現' },
+  { id: 'momentum', label: '動能排行', icon: Flame, color: 'bg-orange-700', group: '發現' },
+  { id: 'heatmap', label: '產業熱力圖', icon: Grid3x3, color: 'bg-teal-700', group: '發現' },
+  { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700', group: '發現' },
+  { id: 'screener', label: '研究候選名單', icon: Filter, color: 'bg-emerald-700', group: '發現' },
+  // 監控
+  { id: 'watchlist', label: '自選股', icon: Star, color: 'bg-yellow-700', group: '監控' },
+  { id: 'earnings', label: '財報日曆', icon: Calendar, color: 'bg-rose-700', group: '監控' },
+  { id: 'macro', label: '大盤擇時', icon: Activity, color: 'bg-cyan-700', group: '監控' },
 ];
 
-const ADVANCED_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
-  { id: 'opinion', label: '個股觀點', icon: Brain, color: 'bg-purple-700' },
-  { id: 'pair', label: '配對交易', icon: GitCompareArrows, color: 'bg-violet-700' },
-  { id: 'backtest', label: '策略回測框架', icon: LineChart, color: 'bg-blue-700' },
-  { id: 'indicators', label: '技術指標', icon: BarChart3, color: 'bg-cyan-700' },
+const ADVANCED_TABS: TabDef[] = [
+  // 研究 / 策略
+  { id: 'opinion', label: '個股觀點', icon: Brain, color: 'bg-purple-700', group: '研究' },
+  { id: 'pair', label: '配對交易', icon: GitCompareArrows, color: 'bg-violet-700', group: '研究' },
+  { id: 'backtest', label: '策略回測框架', icon: LineChart, color: 'bg-blue-700', group: '研究' },
+  { id: 'indicators', label: '技術指標', icon: BarChart3, color: 'bg-cyan-700', group: '研究' },
 ];
 
 export function StocksTab() {
-  const [subTab, setSubTab] = useState<SubTab>('industry');
+  const [subTab, setSubTab] = useState<SubTab>('home');
   const [advancedMode, setAdvancedMode] = useState(false);
   const [pendingOpinionCompany, setPendingOpinionCompany] = useState<string | null>(null);
   const [pendingOpinionTicker, setPendingOpinionTicker] = useState<string | null>(null);
@@ -160,8 +168,8 @@ export function StocksTab() {
     writeStocksHash(subTab, {});
   }, [subTab]);
 
-  const activeTabs = advancedMode ? [...BASIC_TABS, ...ADVANCED_TABS] : BASIC_TABS;
-  const activeTabConfig = activeTabs.find((t) => t.id === subTab) || BASIC_TABS[0];
+  const activeTabs = advancedMode ? [HOME_TAB, ...BASIC_TABS, ...ADVANCED_TABS] : [HOME_TAB, ...BASIC_TABS];
+  const activeTabConfig = activeTabs.find((t) => t.id === subTab) || HOME_TAB;
 
   const handleDrillDownToOpinion = (company: string) => {
     setPendingOpinionCompany(company);
@@ -216,7 +224,21 @@ export function StocksTab() {
 
         <div className="mt-4 flex items-center gap-2 sm:gap-3 flex-wrap">
           <div className="flex items-center gap-1 p-1 bg-gray-800 rounded-lg overflow-x-auto max-w-full">
-            {activeTabs.map((t) => {
+            {/* Home pinned first */}
+            <button
+              onClick={() => setSubTab('home')}
+              className={clsx(
+                'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap flex-shrink-0',
+                subTab === 'home' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-gray-200'
+              )}
+            >
+              <Home className="w-3.5 h-3.5" />
+              首頁
+            </button>
+            {/* Group separator */}
+            <div className="h-5 w-px bg-gray-700 mx-1 flex-shrink-0" />
+            {/* 發現 group */}
+            {activeTabs.filter((t) => t.group === '發現').map((t) => {
               const Icon = t.icon;
               return (
                 <button
@@ -232,6 +254,46 @@ export function StocksTab() {
                 </button>
               );
             })}
+            <div className="h-5 w-px bg-gray-700 mx-1 flex-shrink-0" />
+            {/* 監控 group */}
+            {activeTabs.filter((t) => t.group === '監控').map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setSubTab(t.id)}
+                  className={clsx(
+                    'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap flex-shrink-0',
+                    subTab === t.id ? `${t.color} text-white` : 'text-gray-400 hover:text-gray-200'
+                  )}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {t.label}
+                </button>
+              );
+            })}
+            {/* 研究 group (advanced) */}
+            {advancedMode && (
+              <>
+                <div className="h-5 w-px bg-gray-700 mx-1 flex-shrink-0" />
+                {activeTabs.filter((t) => t.group === '研究').map((t) => {
+                  const Icon = t.icon;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setSubTab(t.id)}
+                      className={clsx(
+                        'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap flex-shrink-0',
+                        subTab === t.id ? `${t.color} text-white` : 'text-gray-400 hover:text-gray-200'
+                      )}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 ml-auto flex-shrink-0 flex-wrap">
@@ -302,6 +364,24 @@ export function StocksTab() {
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-5xl mx-auto">
+          {subTab === 'home' && (
+            <HomePanel
+              onJumpTab={(tab) => setSubTab(tab)}
+              onAnalyzeTicker={(ticker) => {
+                setAdvancedMode(true);
+                setSubTab('opinion');
+                // 純數字 → ticker；其他 → 公司名 + ticker
+                const isTW = /^\d{4,6}$/.test(ticker.replace(/\.tw$/i, ''));
+                const isUS = /^[A-Za-z\.\-]{1,8}$/.test(ticker.replace(/\.us$/i, ''));
+                if (isTW || isUS) {
+                  setPendingOpinionCompany(ticker);
+                  setPendingOpinionTicker(ticker);
+                } else {
+                  setPendingOpinionCompany(ticker);
+                }
+              }}
+            />
+          )}
           {subTab === 'industry' && (
             <IndustryAnalysisPanel
               onDrillDownToScreener={handleDrillDownToScreener}
