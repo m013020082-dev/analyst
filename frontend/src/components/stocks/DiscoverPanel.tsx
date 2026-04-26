@@ -13,7 +13,8 @@ import { useWatchlist } from './useWatchlist';
 const MODES: { value: DiscoverMode; label: string; description: string }[] = [
   { value: 'revenue_growth', label: '營收成長', description: '看月營收 YoY 成長動能（台股最關鍵）' },
   { value: 'price_momentum', label: '價格動能', description: '看股價近期報酬，趨勢持續性' },
-  { value: 'dual', label: '雙動能（推薦）', description: '營收 60% + 價格 40% 加權；最篩出穩健潛力股' },
+  { value: 'dual', label: '雙動能（推薦）', description: '營收 60% + 價格 40% 加權；穩健潛力股' },
+  { value: 'mean_reversion', label: '均值回歸', description: 'RSI 超賣 / 跌破 Bollinger 下軌；找跌深反彈' },
 ];
 
 export function DiscoverPanel() {
@@ -264,14 +265,21 @@ export function DiscoverPanel() {
                   <th className="px-3 py-2 text-center font-medium"></th>
                   <th className="px-3 py-2 text-left font-medium">Ticker</th>
                   <th className="px-3 py-2 text-right font-medium">收盤</th>
-                  <th className="px-3 py-2 text-right font-medium" title="近 3 月平均月營收 YoY">
-                    YoY 3M
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium" title="連續 YoY > 0 月數">
-                    連續
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">3M</th>
-                  <th className="px-3 py-2 text-right font-medium">6M</th>
+                  {mode !== 'mean_reversion' && (
+                    <>
+                      <th className="px-3 py-2 text-right font-medium" title="近 3 月平均月營收 YoY">YoY 3M</th>
+                      <th className="px-3 py-2 text-right font-medium" title="連續 YoY > 0 月數">連續</th>
+                      <th className="px-3 py-2 text-right font-medium">3M</th>
+                      <th className="px-3 py-2 text-right font-medium">6M</th>
+                    </>
+                  )}
+                  {mode === 'mean_reversion' && (
+                    <>
+                      <th className="px-3 py-2 text-right font-medium" title="14 日 RSI">RSI(14)</th>
+                      <th className="px-3 py-2 text-right font-medium" title="價格在 Bollinger Band 中的位置（-1 = 下軌、+1 = 上軌）">BB 位置</th>
+                      <th className="px-3 py-2 text-right font-medium">3M</th>
+                    </>
+                  )}
                   <th className="px-3 py-2 text-right font-medium">分數</th>
                   <th className="px-3 py-2 text-center font-medium">+</th>
                 </tr>
@@ -294,18 +302,48 @@ export function DiscoverPanel() {
                       </td>
                       <td className="px-3 py-2 font-mono text-pink-300">{r.ticker}</td>
                       <td className="px-3 py-2 text-right font-mono">{r.latest_close ?? '—'}</td>
-                      <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.revenue_yoy_3m))}>
-                        {fmt(r.revenue_yoy_3m)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono text-gray-400">
-                        {r.positive_yoy_streak}m
-                      </td>
-                      <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_3m))}>
-                        {fmt(r.return_3m)}
-                      </td>
-                      <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_6m))}>
-                        {fmt(r.return_6m)}
-                      </td>
+                      {mode !== 'mean_reversion' && (
+                        <>
+                          <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.revenue_yoy_3m))}>
+                            {fmt(r.revenue_yoy_3m)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-gray-400">
+                            {r.positive_yoy_streak}m
+                          </td>
+                          <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_3m))}>
+                            {fmt(r.return_3m)}
+                          </td>
+                          <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_6m))}>
+                            {fmt(r.return_6m)}
+                          </td>
+                        </>
+                      )}
+                      {mode === 'mean_reversion' && (
+                        <>
+                          <td className={clsx(
+                            'px-3 py-2 text-right font-mono',
+                            r.rsi_14 === null ? 'text-gray-500' :
+                            r.rsi_14 < 30 ? 'text-emerald-300 font-bold' :
+                            r.rsi_14 < 40 ? 'text-emerald-400' :
+                            r.rsi_14 > 70 ? 'text-rose-400' : 'text-gray-300'
+                          )}>
+                            {r.rsi_14 !== null ? r.rsi_14.toFixed(1) : '—'}
+                          </td>
+                          <td className={clsx(
+                            'px-3 py-2 text-right font-mono',
+                            r.bb_position === null ? 'text-gray-500' :
+                            r.bb_position < -1 ? 'text-emerald-300 font-bold' :
+                            r.bb_position < -0.5 ? 'text-emerald-400' :
+                            r.bb_position > 1 ? 'text-rose-300 font-bold' :
+                            r.bb_position > 0.5 ? 'text-rose-400' : 'text-gray-300'
+                          )}>
+                            {r.bb_position !== null ? `${r.bb_position >= 0 ? '+' : ''}${r.bb_position.toFixed(2)}` : '—'}
+                          </td>
+                          <td className={clsx('px-3 py-2 text-right font-mono', colorClass(r.return_3m))}>
+                            {fmt(r.return_3m)}
+                          </td>
+                        </>
+                      )}
                       <td className="px-3 py-2 text-right font-mono font-bold text-pink-200">
                         {r.composite_score !== null ? r.composite_score.toFixed(1) : '—'}
                       </td>

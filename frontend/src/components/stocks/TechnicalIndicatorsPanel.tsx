@@ -390,7 +390,7 @@ export function TechnicalIndicatorsPanel({
                 value={ticker}
                 onChange={(e) => setTicker(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleFetch()}
-                placeholder="aapl.us / 2330 / tsla"
+                placeholder="2330 / aapl / BTC / ETHUSDT"
                 className="flex-1 min-w-[120px] px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-cyan-500"
               />
               <select
@@ -413,7 +413,7 @@ export function TechnicalIndicatorsPanel({
               </button>
             </div>
             <div className="text-[10px] text-gray-500 leading-relaxed">
-              代碼會自動補後綴（4 位數字 → .tw / 其他 → .us）。也可以直接寫 .hk / .uk 等 stooq 支援的市場。
+              代碼自動偵測：4-6 數字 → 台股 (FinMind)；字母 → 美股 (FMP)；BTC/ETH/...USDT → 加密幣 (Binance)。
               {fetchedSymbol && <span className="ml-2 text-cyan-400">✓ 已載入 {fetchedSymbol}</span>}
             </div>
           </div>

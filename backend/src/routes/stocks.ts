@@ -20,6 +20,8 @@ import {
   discoverPotentialStocks,
   TW_UNIVERSES,
 } from '../services/strategyService';
+import { getMacroSnapshot } from '../services/macroService';
+import { normalizeBinanceSymbol, isCryptoTicker, fetchBinanceKlines } from '../services/cryptoService';
 
 const router = Router();
 
@@ -200,6 +202,25 @@ router.get('/fetch-prices', async (req: Request, res: Response) => {
     }
     res.setHeader('X-Cache', 'MISS');
 
+    // Crypto routing: BTC、BTCUSDT、BTC-USD、BTC/USDT
+    if (isCryptoTicker(tickerRaw)) {
+      const binSym = normalizeBinanceSymbol(tickerRaw);
+      if (binSym) {
+        try {
+          const candles = await fetchBinanceKlines(binSym, days);
+          if (candles.length >= 30) {
+            const csv = ['date,close,volume', ...candles.map((c) => `${c.date},${c.close},${c.volume}`)].join('\n');
+            const payload = { ticker: tickerRaw, symbol: binSym, count: candles.length, csv };
+            priceCacheSet(cacheKey, payload);
+            res.setHeader('X-Source', 'binance');
+            return res.json({ success: true, ...payload });
+          }
+        } catch (e) {
+          return res.status(404).json({ error: `Binance 抓取失敗：${e instanceof Error ? e.message : ''}` });
+        }
+      }
+    }
+
     // Smart routing: TW → FinMind, US → FMP. Stooq 作為 fallback。
     const isTW = /^\d{4,6}\.tw$/i.test(symbol);
     const isUS = /^[a-z\.\-]+\.us$/i.test(symbol);
@@ -374,6 +395,19 @@ router.get('/finmind/price', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/stocks/macro
+// 大盤擇時：VIX、殖利率曲線、台股加權
+router.get('/macro', async (_req: Request, res: Response) => {
+  try {
+    const snapshot = await getMacroSnapshot();
+    res.json({ success: true, snapshot });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] macro error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
 // GET /api/stocks/universes
 // 取得預設 universe 清單
 router.get('/universes', (_req: Request, res: Response) => {
@@ -408,7 +442,7 @@ router.post('/discover', async (req: Request, res: Response) => {
       return res.status(400).json({ error: '一次最多掃 30 檔（避免 quota 爆掉）' });
     }
 
-    const validModes = ['revenue_growth', 'price_momentum', 'dual'];
+    const validModes = ['revenue_growth', 'price_momentum', 'dual', 'mean_reversion'];
     const m = validModes.includes(mode) ? mode : 'dual';
 
     const rows = await discoverPotentialStocks({

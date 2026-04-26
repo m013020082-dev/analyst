@@ -896,7 +896,7 @@ export async function getUniverses(): Promise<{ universes: UniverseInfo[] }> {
   return response.data;
 }
 
-export type DiscoverMode = 'revenue_growth' | 'price_momentum' | 'dual';
+export type DiscoverMode = 'revenue_growth' | 'price_momentum' | 'dual' | 'mean_reversion';
 
 export interface DiscoverRow {
   ticker: string;
@@ -907,6 +907,8 @@ export interface DiscoverRow {
   revenue_yoy_latest: number | null;
   revenue_yoy_3m: number | null;
   positive_yoy_streak: number;
+  rsi_14: number | null;
+  bb_position: number | null;
   composite_score: number | null;
   passes: boolean;
   error?: string;
@@ -920,6 +922,31 @@ export interface DiscoverParams {
   min_streak?: number;
   min_price_3m?: number;
   min_price_6m?: number;
+}
+
+export interface MacroIndicator {
+  symbol: string;
+  label: string;
+  value: number | null;
+  change_pct: number | null;
+  status: 'normal' | 'caution' | 'extreme';
+  interpretation: string;
+}
+
+export interface MacroSnapshot {
+  fetched_at: string;
+  indicators: MacroIndicator[];
+  yield_curve: {
+    spread_10y_3m: number | null;
+    inverted: boolean;
+    interpretation: string;
+  };
+  overall_risk: 'low' | 'medium' | 'high';
+}
+
+export async function getMacroSnapshot(): Promise<{ snapshot: MacroSnapshot }> {
+  const response = await api.get<{ snapshot: MacroSnapshot; success: boolean }>('/stocks/macro');
+  return response.data;
 }
 
 export async function discoverPotentialStocks(params: DiscoverParams): Promise<{

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity } from 'lucide-react';
 import clsx from 'clsx';
 import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
 import { useStocksKeyboard } from './useStocksKeyboard';
@@ -14,6 +14,7 @@ import { WatchlistPanel } from './WatchlistPanel';
 import { MomentumPanel } from './MomentumPanel';
 import { PairTradingPanel } from './PairTradingPanel';
 import { DiscoverPanel } from './DiscoverPanel';
+import { MacroPanel } from './MacroPanel';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 import { StocksDashboard } from './StocksDashboard';
 
@@ -65,6 +66,7 @@ const BASIC_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ class
   { id: 'watchlist', label: '自選股', icon: Star, color: 'bg-yellow-700' },
   { id: 'discover', label: '潛力股雷達', icon: Radar, color: 'bg-pink-700' },
   { id: 'momentum', label: '動能排行', icon: Flame, color: 'bg-orange-700' },
+  { id: 'macro', label: '大盤擇時', icon: Activity, color: 'bg-cyan-700' },
 ];
 
 const ADVANCED_TABS: { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
@@ -318,6 +320,7 @@ export function StocksTab() {
           )}
           {subTab === 'momentum' && <MomentumPanel />}
           {subTab === 'discover' && <DiscoverPanel />}
+          {subTab === 'macro' && <MacroPanel />}
           {subTab === 'pair' && <PairTradingPanel />}
           {subTab === 'opinion' && (
             <StockOpinionPanel

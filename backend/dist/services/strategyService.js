@@ -187,6 +187,38 @@ function ols(ys, xs) {
     const intercept = my - slope * mx;
     return { intercept, slope };
 }
+// 簡易 RSI(14)
+function computeRSI(closes, period = 14) {
+    if (closes.length < period + 1)
+        return null;
+    let gain = 0;
+    let loss = 0;
+    for (let i = closes.length - period; i < closes.length; i++) {
+        const diff = closes[i] - closes[i - 1];
+        if (diff >= 0)
+            gain += diff;
+        else
+            loss -= diff;
+    }
+    if (loss === 0)
+        return 100;
+    const rs = gain / period / (loss / period);
+    return 100 - 100 / (1 + rs);
+}
+// Bollinger Bands(20, 2σ) — 回傳「目前收盤價在 BB 中的位置」
+// -1 = 在下軌、0 = 在中線、+1 = 在上軌
+function computeBBPosition(closes, period = 20, mult = 2) {
+    if (closes.length < period)
+        return null;
+    const recent = closes.slice(-period);
+    const mean = recent.reduce((a, b) => a + b, 0) / period;
+    const variance = recent.reduce((s, x) => s + (x - mean) ** 2, 0) / period;
+    const std = Math.sqrt(variance);
+    if (std === 0)
+        return 0;
+    const last = closes[closes.length - 1];
+    return (last - mean) / (mult * std); // -1 ~ +1（之外是極端值）
+}
 // 預設 universe（精選清單，避免一次掃太多檔）
 exports.TW_UNIVERSES = {
     tw_semi: {
@@ -259,9 +291,12 @@ async function discoverPotentialStocks(params) {
                 const revenuePromise = isTW ? (0, finmindService_1.fetchMonthRevenue)(cleanTicker, 24).catch(() => []) : Promise.resolve([]);
                 const [priceData, revenueRows] = await Promise.all([pricePromise, revenuePromise]);
                 const last = priceData.rows[priceData.rows.length - 1];
+                const closes = priceData.rows.map((r) => r.close);
                 const return3m = returnPct(priceData.rows, 90);
                 const return6m = returnPct(priceData.rows, 180);
                 const rev = computeRevenueScore(revenueRows);
+                const rsi = computeRSI(closes);
+                const bbPos = computeBBPosition(closes);
                 // 評分（兩者皆 % 形式）
                 let score = null;
                 if (mode === 'revenue_growth') {
@@ -269,6 +304,12 @@ async function discoverPotentialStocks(params) {
                 }
                 else if (mode === 'price_momentum') {
                     score = return3m !== null && return6m !== null ? (return3m + return6m) / 2 : return3m;
+                }
+                else if (mode === 'mean_reversion') {
+                    // 越超賣分數越高：score = (30 - RSI) + |bb_position| × 30 (跌破下軌時 bbPos < 0)
+                    const rsiPart = rsi !== null ? Math.max(0, 30 - rsi) : 0;
+                    const bbPart = bbPos !== null && bbPos < 0 ? Math.abs(bbPos) * 30 : 0;
+                    score = rsiPart + bbPart;
                 }
                 else {
                     // dual：營收 60% + 價格 40%
@@ -295,6 +336,12 @@ async function discoverPotentialStocks(params) {
                     if (return6m === null || return6m < min_price_6m)
                         passes = false;
                 }
+                if (mode === 'mean_reversion') {
+                    // 預設：RSI < 35 或 在下軌附近（bb_pos < -0.7）
+                    const rsiOk = rsi !== null && rsi < 35;
+                    const bbOk = bbPos !== null && bbPos < -0.7;
+                    passes = rsiOk || bbOk;
+                }
                 return {
                     ticker: cleanTicker,
                     market: priceData.market,
@@ -304,6 +351,8 @@ async function discoverPotentialStocks(params) {
                     revenue_yoy_latest: rev.latest_yoy,
                     revenue_yoy_3m: rev.yoy_3m_avg,
                     positive_yoy_streak: rev.positive_yoy_streak,
+                    rsi_14: rsi,
+                    bb_position: bbPos,
                     composite_score: score,
                     passes,
                 };
@@ -318,6 +367,8 @@ async function discoverPotentialStocks(params) {
                     revenue_yoy_latest: null,
                     revenue_yoy_3m: null,
                     positive_yoy_streak: 0,
+                    rsi_14: null,
+                    bb_position: null,
                     composite_score: null,
                     passes: false,
                     error: err instanceof Error ? err.message : 'fetch error',
