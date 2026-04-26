@@ -63,6 +63,15 @@ export function StockOpinionPanel({
   const [fmpError, setFmpError] = useState<string | null>(null);
   const [fmpSummary, setFmpSummary] = useState<USStockSummary | null>(null);
 
+  // 同業比較的 peer 即時數據快照（key = peer.ticker || peer.name）
+  const [peerData, setPeerData] = useState<Record<string, {
+    market: 'tw' | 'us';
+    price: number | null;
+    pe: number | null;
+    rev_yoy: number | null;
+    name: string;
+  }>>({});
+
   const handleCopyLink = async () => {
     if (!result) return;
     const ok = await copyShareUrl('opinion', {
@@ -81,6 +90,7 @@ export function StockOpinionPanel({
     setPeerError(null);
     setPeerLoading(true);
     setPeerResult(null);
+    setPeerData({});
     try {
       const { result: r } = await getPeerComparison({
         company: result.company,
@@ -88,6 +98,47 @@ export function StockOpinionPanel({
         region: result.region,
       });
       setPeerResult(r);
+
+      // 並行抓每個 peer 的真實財報（best-effort，失敗不影響顯示）
+      for (const p of r.peers) {
+        const ticker = (p.ticker || '').trim();
+        if (!ticker) continue;
+        const tw = ticker.replace(/\.tw$/i, '');
+        const us = ticker.replace(/\.us$/i, '').toUpperCase();
+        if (/^\d{4,6}$/.test(tw)) {
+          getFinMindSummary(tw)
+            .then(({ summary }) => {
+              const latestRev = summary.recent_revenue[0];
+              setPeerData((prev) => ({
+                ...prev,
+                [ticker]: {
+                  market: 'tw',
+                  price: summary.latest_close?.close ?? null,
+                  pe: null,
+                  rev_yoy: latestRev?.revenue_yoy ?? null,
+                  name: summary.stock_name,
+                },
+              }));
+            })
+            .catch(() => { /* skip */ });
+        } else if (/^[A-Z\.\-]{1,8}$/.test(us)) {
+          getFmpSummary(us)
+            .then(({ summary }) => {
+              const latestAnnual = summary.annual_metrics[0];
+              setPeerData((prev) => ({
+                ...prev,
+                [ticker]: {
+                  market: 'us',
+                  price: summary.latest?.price ?? null,
+                  pe: latestAnnual?.pe ?? null,
+                  rev_yoy: null,
+                  name: summary.company_name,
+                },
+              }));
+            })
+            .catch(() => { /* skip */ });
+        }
+      }
     } catch (err) {
       setPeerError(err instanceof Error ? err.message : '同業比較失敗');
     } finally {
@@ -811,11 +862,23 @@ export function StockOpinionPanel({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {peerResult.peers.map((p, i) => {
                       const peerInWatchlist = hasInWatchlist(p.ticker || '', p.name);
+                      const realData = p.ticker ? peerData[p.ticker] : null;
                       return (
                         <div key={i} className="bg-gray-800/60 border border-gray-700 rounded p-2.5">
                           <div className="flex items-baseline gap-2 mb-1 flex-wrap">
                             <span className="text-sm font-semibold text-fuchsia-300">{p.name}</span>
                             {p.ticker && <span className="font-mono text-[10px] text-gray-500">{p.ticker}</span>}
+                            {realData && (
+                              <span className={clsx(
+                                'flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono rounded border',
+                                realData.market === 'tw'
+                                  ? 'bg-emerald-900/30 text-emerald-300 border-emerald-900'
+                                  : 'bg-blue-900/30 text-blue-300 border-blue-900'
+                              )}>
+                                <Database className="w-2.5 h-2.5" />
+                                {realData.market === 'tw' ? 'FinMind' : 'FMP'}
+                              </span>
+                            )}
                             <div className="ml-auto flex items-center gap-1">
                               <button
                                 onClick={() =>
@@ -847,6 +910,28 @@ export function StockOpinionPanel({
                               </button>
                             </div>
                           </div>
+                          {realData && (
+                            <div className="flex items-center gap-3 mb-2 text-[11px] flex-wrap">
+                              {realData.price !== null && (
+                                <span className="font-mono text-gray-200">
+                                  {realData.market === 'us' ? '$' : ''}{realData.price.toFixed(realData.market === 'us' ? 2 : 0)}
+                                </span>
+                              )}
+                              {realData.market === 'tw' && realData.rev_yoy !== null && (
+                                <span className={clsx(
+                                  'font-mono',
+                                  realData.rev_yoy >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                                )}>
+                                  最新月營收 YoY {realData.rev_yoy >= 0 ? '+' : ''}{realData.rev_yoy.toFixed(1)}%
+                                </span>
+                              )}
+                              {realData.market === 'us' && realData.pe !== null && (
+                                <span className="font-mono text-amber-300">
+                                  P/E {realData.pe.toFixed(1)}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <div className="text-[11px] text-gray-300 mb-1">
                             <span className="text-emerald-400">可比：</span>{p.similarity}
                           </div>
