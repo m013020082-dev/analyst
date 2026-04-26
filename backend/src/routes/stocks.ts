@@ -13,6 +13,7 @@ import {
   fetchTaiwanStockPrice,
   fetchUSStockPrice,
 } from '../services/finmindService';
+import { getUSStockSummary } from '../services/fmpService';
 
 const router = Router();
 
@@ -276,6 +277,25 @@ router.get('/finmind/summary', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] finmind/summary error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/fmp/summary?ticker=AAPL
+// 抓 FMP 美股 fundamentals（profile + quote + income + metrics + ratios）
+router.get('/fmp/summary', async (req: Request, res: Response) => {
+  try {
+    const ticker = String(req.query.ticker || '').trim();
+    if (!ticker) return res.status(400).json({ error: 'ticker 為必填' });
+    const symbol = ticker.replace(/\.us$/i, '').toUpperCase();
+    if (!/^[A-Z\.\-]{1,8}$/.test(symbol)) {
+      return res.status(400).json({ error: 'FMP summary 僅支援美股 ticker（字母 1-8 碼）' });
+    }
+    const summary = await getUSStockSummary(symbol);
+    res.json({ success: true, summary });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] fmp/summary error:', message);
     res.status(500).json({ error: message });
   }
 });

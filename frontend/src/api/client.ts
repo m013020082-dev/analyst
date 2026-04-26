@@ -786,6 +786,52 @@ export async function getFinMindSummary(ticker: string): Promise<{ summary: FinM
   return response.data;
 }
 
+export interface USStockSummary {
+  symbol: string;
+  company_name: string;
+  exchange: string;
+  industry: string;
+  sector: string;
+  latest: {
+    price: number;
+    change_pct: number;
+    volume: number;
+    year_high: number;
+    year_low: number;
+    market_cap: number;
+    avg_50: number;
+    avg_200: number;
+  } | null;
+  quarterly_income: Array<{
+    period: string;
+    date: string;
+    revenue: number;
+    gross_profit: number;
+    operating_income: number;
+    net_income: number;
+    eps: number;
+  }>;
+  annual_metrics: Array<{
+    fiscal_year: string;
+    market_cap: number;
+    pe: number | null;
+    roe: number | null;
+    gross_margin: number | null;
+    net_margin: number | null;
+    debt_to_equity: number | null;
+  }>;
+  data_source: 'fmp';
+  fetched_at: string;
+}
+
+export async function getFmpSummary(ticker: string): Promise<{ summary: USStockSummary }> {
+  const response = await api.get<{ summary: USStockSummary; success: boolean }>(
+    '/stocks/fmp/summary',
+    { params: { ticker } }
+  );
+  return response.data;
+}
+
 export async function fetchPrices(ticker: string, days = 365): Promise<{
   ticker: string;
   symbol: string;

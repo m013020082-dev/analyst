@@ -4,6 +4,7 @@ const express_1 = require("express");
 const stockAnalyzerService_1 = require("../services/stockAnalyzerService");
 const technicalIndicatorService_1 = require("../services/technicalIndicatorService");
 const finmindService_1 = require("../services/finmindService");
+const fmpService_1 = require("../services/fmpService");
 const router = (0, express_1.Router)();
 // GET /api/stocks/disclaimer
 router.get('/disclaimer', (_req, res) => {
@@ -253,6 +254,26 @@ router.get('/finmind/summary', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] finmind/summary error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/fmp/summary?ticker=AAPL
+// 抓 FMP 美股 fundamentals（profile + quote + income + metrics + ratios）
+router.get('/fmp/summary', async (req, res) => {
+    try {
+        const ticker = String(req.query.ticker || '').trim();
+        if (!ticker)
+            return res.status(400).json({ error: 'ticker 為必填' });
+        const symbol = ticker.replace(/\.us$/i, '').toUpperCase();
+        if (!/^[A-Z\.\-]{1,8}$/.test(symbol)) {
+            return res.status(400).json({ error: 'FMP summary 僅支援美股 ticker（字母 1-8 碼）' });
+        }
+        const summary = await (0, fmpService_1.getUSStockSummary)(symbol);
+        res.json({ success: true, summary });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] fmp/summary error:', message);
         res.status(500).json({ error: message });
     }
 });

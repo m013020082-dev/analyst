@@ -5,8 +5,8 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import {
-  getStockOpinion, getPeerComparison, getFinMindSummary,
-  StockOpinionResult, PeerComparisonResult, FinMindSummary,
+  getStockOpinion, getPeerComparison, getFinMindSummary, getFmpSummary,
+  StockOpinionResult, PeerComparisonResult, FinMindSummary, USStockSummary,
 } from '../../api/client';
 import { ExportButtons } from './ExportButtons';
 import { opinionToMarkdown } from './exportUtils';
@@ -59,6 +59,10 @@ export function StockOpinionPanel({
   const [finmindError, setFinmindError] = useState<string | null>(null);
   const [finmindSummary, setFinmindSummary] = useState<FinMindSummary | null>(null);
 
+  const [fmpLoading, setFmpLoading] = useState(false);
+  const [fmpError, setFmpError] = useState<string | null>(null);
+  const [fmpSummary, setFmpSummary] = useState<USStockSummary | null>(null);
+
   const handleCopyLink = async () => {
     if (!result) return;
     const ok = await copyShareUrl('opinion', {
@@ -103,15 +107,25 @@ export function StockOpinionPanel({
     setPeerError(null);
     setFinmindSummary(null);
     setFinmindError(null);
+    setFmpSummary(null);
+    setFmpError(null);
 
-    // 並行抓 FinMind 真實數據（台股 4-6 位代碼才抓）
-    const trimmedTicker = targetTicker.trim().replace(/\.tw$/i, '');
-    if (/^\d{4,6}$/.test(trimmedTicker)) {
+    // 並行抓真實數據：台股（4-6 位數字）→ FinMind；美股（字母）→ FMP
+    const rawTicker = targetTicker.trim();
+    const twTicker = rawTicker.replace(/\.tw$/i, '');
+    const usTicker = rawTicker.replace(/\.us$/i, '').toUpperCase();
+    if (/^\d{4,6}$/.test(twTicker)) {
       setFinmindLoading(true);
-      getFinMindSummary(trimmedTicker)
+      getFinMindSummary(twTicker)
         .then(({ summary }) => setFinmindSummary(summary))
         .catch((err) => setFinmindError(err instanceof Error ? err.message : '抓取 FinMind 失敗'))
         .finally(() => setFinmindLoading(false));
+    } else if (/^[A-Z\.\-]{1,8}$/.test(usTicker)) {
+      setFmpLoading(true);
+      getFmpSummary(usTicker)
+        .then(({ summary }) => setFmpSummary(summary))
+        .catch((err) => setFmpError(err instanceof Error ? err.message : '抓取 FMP 失敗'))
+        .finally(() => setFmpLoading(false));
     }
 
     try {
@@ -505,6 +519,132 @@ export function StockOpinionPanel({
 
                   <div className="text-[10px] text-emerald-500/60 pt-1 border-t border-emerald-900/40">
                     資料來源：FinMind · 抓取時間 {new Date(finmindSummary.fetched_at).toLocaleString('zh-TW')}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* FMP 美股真實數據 */}
+          {(fmpLoading || fmpSummary || fmpError) && (
+            <div className="bg-blue-900/10 border border-blue-800/50 rounded-lg p-4">
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <Database className="w-3.5 h-3.5 text-blue-400" />
+                <h4 className="text-xs font-semibold text-blue-300">FMP 美股真實數據</h4>
+                <span className="text-[10px] text-blue-500/70 px-1.5 py-0.5 bg-blue-900/30 border border-blue-900 rounded">
+                  即時 · 非 AI 記憶
+                </span>
+                {fmpLoading && <Loader2 className="w-3 h-3 animate-spin text-blue-400" />}
+              </div>
+
+              {fmpError && (
+                <div className="text-[11px] text-rose-300">抓取失敗：{fmpError}</div>
+              )}
+
+              {fmpSummary && (
+                <div className="space-y-3">
+                  <div className="flex items-baseline gap-3 flex-wrap text-xs">
+                    <span className="font-mono text-blue-300">{fmpSummary.symbol}</span>
+                    <span className="text-gray-200 font-semibold">{fmpSummary.company_name}</span>
+                    <span className="text-gray-500">{fmpSummary.exchange} · {fmpSummary.sector}</span>
+                    {fmpSummary.latest && (
+                      <div className="ml-auto flex items-baseline gap-2">
+                        <span className="font-mono text-blue-200 font-bold">${fmpSummary.latest.price.toFixed(2)}</span>
+                        <span className={clsx(
+                          'text-[10px] font-mono',
+                          fmpSummary.latest.change_pct >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                        )}>
+                          {fmpSummary.latest.change_pct >= 0 ? '+' : ''}{fmpSummary.latest.change_pct.toFixed(2)}%
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {fmpSummary.latest && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <div className="bg-gray-800/50 rounded p-2">
+                        <div className="text-gray-500">52W 高低</div>
+                        <div className="font-mono text-gray-200">${fmpSummary.latest.year_low.toFixed(2)} ~ ${fmpSummary.latest.year_high.toFixed(2)}</div>
+                      </div>
+                      <div className="bg-gray-800/50 rounded p-2">
+                        <div className="text-gray-500">市值</div>
+                        <div className="font-mono text-gray-200">${(fmpSummary.latest.market_cap / 1e9).toFixed(1)}B</div>
+                      </div>
+                      <div className="bg-gray-800/50 rounded p-2">
+                        <div className="text-gray-500">50 日均線</div>
+                        <div className="font-mono text-gray-200">${fmpSummary.latest.avg_50.toFixed(2)}</div>
+                      </div>
+                      <div className="bg-gray-800/50 rounded p-2">
+                        <div className="text-gray-500">200 日均線</div>
+                        <div className="font-mono text-gray-200">${fmpSummary.latest.avg_200.toFixed(2)}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {fmpSummary.quarterly_income.length > 0 && (
+                    <div>
+                      <div className="text-[11px] text-blue-400 mb-1.5">近 5 季財報（單位 百萬美元）</div>
+                      <div className="overflow-x-auto">
+                        <table className="text-[11px] w-full">
+                          <thead>
+                            <tr className="text-gray-500 border-b border-gray-800">
+                              <th className="text-left py-1 pr-3">期別</th>
+                              <th className="text-right py-1 pr-3">EPS</th>
+                              <th className="text-right py-1 pr-3">營收</th>
+                              <th className="text-right py-1 pr-3">毛利</th>
+                              <th className="text-right py-1">淨利</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {fmpSummary.quarterly_income.map((q, i) => (
+                              <tr key={i} className="border-b border-gray-900/50 last:border-0">
+                                <td className="py-1 pr-3 text-gray-400 font-mono">{q.period}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-cyan-300">{q.eps?.toFixed(2) || '—'}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-gray-200">{(q.revenue / 1e6).toFixed(0)}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-gray-300">{(q.gross_profit / 1e6).toFixed(0)}</td>
+                                <td className="py-1 text-right font-mono text-blue-200">{(q.net_income / 1e6).toFixed(0)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {fmpSummary.annual_metrics.length > 0 && (
+                    <div>
+                      <div className="text-[11px] text-blue-400 mb-1.5">年度估值與獲利能力</div>
+                      <div className="overflow-x-auto">
+                        <table className="text-[11px] w-full">
+                          <thead>
+                            <tr className="text-gray-500 border-b border-gray-800">
+                              <th className="text-left py-1 pr-3">FY</th>
+                              <th className="text-right py-1 pr-3">P/E</th>
+                              <th className="text-right py-1 pr-3">ROE</th>
+                              <th className="text-right py-1 pr-3">毛利率</th>
+                              <th className="text-right py-1 pr-3">淨利率</th>
+                              <th className="text-right py-1">D/E</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {fmpSummary.annual_metrics.map((a, i) => (
+                              <tr key={i} className="border-b border-gray-900/50 last:border-0">
+                                <td className="py-1 pr-3 text-gray-400 font-mono">{a.fiscal_year}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-amber-300">{a.pe ? a.pe.toFixed(1) : '—'}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-emerald-300">{a.roe !== null ? `${(a.roe * 100).toFixed(1)}%` : '—'}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-gray-300">{a.gross_margin !== null ? `${(a.gross_margin * 100).toFixed(1)}%` : '—'}</td>
+                                <td className="py-1 pr-3 text-right font-mono text-gray-300">{a.net_margin !== null ? `${(a.net_margin * 100).toFixed(1)}%` : '—'}</td>
+                                <td className="py-1 text-right font-mono text-gray-300">{a.debt_to_equity !== null ? a.debt_to_equity.toFixed(2) : '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="text-[10px] text-blue-500/60 pt-1 border-t border-blue-900/40">
+                    資料來源：Financial Modeling Prep · 抓取時間 {new Date(fmpSummary.fetched_at).toLocaleString('zh-TW')}
                   </div>
                 </div>
               )}
