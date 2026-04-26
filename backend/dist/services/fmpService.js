@@ -9,7 +9,7 @@
  * Free tier：250 calls/day，annual ratios/key-metrics + quarterly income-statement
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getUSStockSummary = exports.fmpRatiosAnnual = exports.fmpKeyMetricsAnnual = exports.fmpIncomeStatementsQuarterly = exports.fmpQuote = exports.fmpProfile = void 0;
+exports.getUSStockSummary = exports.fmpRatiosAnnual = exports.fmpHistoricalPrice = exports.fmpKeyMetricsAnnual = exports.fmpIncomeStatementsQuarterly = exports.fmpQuote = exports.fmpProfile = void 0;
 const BASE = 'https://financialmodelingprep.com/stable';
 function getKey() {
     const k = process.env.FMP_API_KEY || '';
@@ -101,6 +101,16 @@ async function fmpKeyMetricsAnnual(symbol, limit = 3) {
     return arr;
 }
 exports.fmpKeyMetricsAnnual = fmpKeyMetricsAnnual;
+async function fmpHistoricalPrice(symbol) {
+    const key = `hist|${symbol}`;
+    const hit = cacheGet(key);
+    if (hit)
+        return hit;
+    const arr = await fmpFetch('historical-price-eod/light', { symbol });
+    cacheSet(key, arr);
+    return arr;
+}
+exports.fmpHistoricalPrice = fmpHistoricalPrice;
 async function fmpRatiosAnnual(symbol, limit = 3) {
     const key = `ratios|${symbol}|${limit}`;
     const hit = cacheGet(key);

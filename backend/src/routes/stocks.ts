@@ -13,7 +13,7 @@ import {
   fetchTaiwanStockPrice,
   fetchUSStockPrice,
 } from '../services/finmindService';
-import { getUSStockSummary } from '../services/fmpService';
+import { getUSStockSummary, fmpHistoricalPrice } from '../services/fmpService';
 
 const router = Router();
 
@@ -193,6 +193,47 @@ router.get('/fetch-prices', async (req: Request, res: Response) => {
       return res.json({ success: true, ...cached.payload });
     }
     res.setHeader('X-Cache', 'MISS');
+
+    // Smart routing: TW → FinMind, US → FMP. Stooq 作為 fallback。
+    const isTW = /^\d{4,6}\.tw$/i.test(symbol);
+    const isUS = /^[a-z\.\-]+\.us$/i.test(symbol);
+
+    if (isTW) {
+      try {
+        const stockId = symbol.replace(/\.tw$/i, '');
+        const rows = await fetchTaiwanStockPrice(stockId, days);
+        if (rows.length >= 30) {
+          const csv = ['date,close,volume', ...rows.map((r) => `${r.date},${r.close},${r.Trading_Volume}`)].join('\n');
+          const payload = { ticker: tickerRaw, symbol, count: rows.length, csv };
+          priceCacheSet(cacheKey, payload);
+          res.setHeader('X-Source', 'finmind');
+          return res.json({ success: true, ...payload });
+        }
+      } catch (e) {
+        console.warn('[stocks] finmind price fallback to stooq:', e instanceof Error ? e.message : e);
+      }
+    } else if (isUS) {
+      try {
+        const sym = symbol.replace(/\.us$/i, '').toUpperCase();
+        const rows = await fmpHistoricalPrice(sym);
+        // FMP 回傳由新到舊；過濾 days 天內並轉為由舊到新
+        const cutoff = Date.now() - days * 86400_000;
+        const filtered = rows
+          .filter((r) => new Date(r.date).getTime() >= cutoff)
+          .sort((a, b) => (a.date < b.date ? -1 : 1));
+        if (filtered.length >= 30) {
+          const csv = ['date,close,volume', ...filtered.map((r) => `${r.date},${r.price},${r.volume}`)].join('\n');
+          const payload = { ticker: tickerRaw, symbol, count: filtered.length, csv };
+          priceCacheSet(cacheKey, payload);
+          res.setHeader('X-Source', 'fmp');
+          return res.json({ success: true, ...payload });
+        }
+      } catch (e) {
+        console.warn('[stocks] fmp price fallback to stooq:', e instanceof Error ? e.message : e);
+      }
+    }
+
+    res.setHeader('X-Source', 'stooq');
 
     const end = new Date();
     const start = new Date(end.getTime() - days * 86400_000);

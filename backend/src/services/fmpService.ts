@@ -183,6 +183,22 @@ export async function fmpKeyMetricsAnnual(
   return arr;
 }
 
+export interface FmpHistoricalLight {
+  symbol: string;
+  date: string;
+  price: number;
+  volume: number;
+}
+
+export async function fmpHistoricalPrice(symbol: string): Promise<FmpHistoricalLight[]> {
+  const key = `hist|${symbol}`;
+  const hit = cacheGet<FmpHistoricalLight[]>(key);
+  if (hit) return hit;
+  const arr = await fmpFetch<FmpHistoricalLight[]>('historical-price-eod/light', { symbol });
+  cacheSet(key, arr);
+  return arr;
+}
+
 export async function fmpRatiosAnnual(symbol: string, limit = 3): Promise<FmpRatiosAnnual[]> {
   const key = `ratios|${symbol}|${limit}`;
   const hit = cacheGet<FmpRatiosAnnual[]>(key);
