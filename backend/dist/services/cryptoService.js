@@ -5,7 +5,9 @@
  * Doc: https://developers.binance.com/docs/binance-spot-api-docs/rest-api
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fetchBinanceKlines = exports.isCryptoTicker = exports.normalizeBinanceSymbol = void 0;
+exports.normalizeBinanceSymbol = normalizeBinanceSymbol;
+exports.isCryptoTicker = isCryptoTicker;
+exports.fetchBinanceKlines = fetchBinanceKlines;
 const CACHE = new Map();
 const TTL = 5 * 60 * 1000;
 function cacheGet(k) {
@@ -42,11 +44,9 @@ function normalizeBinanceSymbol(input) {
         return `${s}USDT`;
     return null;
 }
-exports.normalizeBinanceSymbol = normalizeBinanceSymbol;
 function isCryptoTicker(input) {
     return normalizeBinanceSymbol(input) !== null && /^[A-Z\/\-]+$/i.test(input);
 }
-exports.isCryptoTicker = isCryptoTicker;
 async function fetchBinanceKlines(symbol, days = 365) {
     const cacheKey = `${symbol}|${days}`;
     const hit = cacheGet(cacheKey);
@@ -75,4 +75,3 @@ async function fetchBinanceKlines(symbol, days = 365) {
     cacheSet(cacheKey, candles);
     return candles;
 }
-exports.fetchBinanceKlines = fetchBinanceKlines;

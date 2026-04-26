@@ -16,7 +16,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.generateBacktestPlan = exports.comparePeers = exports.generateStockOpinion = exports.buildScreenerFramework = exports.analyzeIndustry = exports.STOCK_DISCLAIMER = void 0;
+exports.STOCK_DISCLAIMER = void 0;
+exports.analyzeIndustry = analyzeIndustry;
+exports.buildScreenerFramework = buildScreenerFramework;
+exports.generateStockOpinion = generateStockOpinion;
+exports.comparePeers = comparePeers;
+exports.generateBacktestPlan = generateBacktestPlan;
 const sdk_1 = __importDefault(require("@anthropic-ai/sdk"));
 const antiSpamService_1 = require("./antiSpamService");
 const finmindService_1 = require("./finmindService");
@@ -127,7 +132,6 @@ async function analyzeIndustry(req) {
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
-exports.analyzeIndustry = analyzeIndustry;
 async function buildScreenerFramework(criteria) {
     const industry = (criteria.industry || '').trim() || '未指定（廣泛市場）';
     const region = criteria.region || '台股 / 美股';
@@ -178,7 +182,6 @@ candidates 請給 3 至 5 個類別。可以直接點名公司，但對最新財
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
-exports.buildScreenerFramework = buildScreenerFramework;
 async function fetchAnchorPrice(ticker) {
     const t = ticker.trim();
     if (!t)
@@ -344,7 +347,6 @@ target_price 給數字（low/mid/high）讓使用者一眼看得到，無法給�
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
-exports.generateStockOpinion = generateStockOpinion;
 async function comparePeers(req) {
     const company = req.company.trim();
     if (!company) {
@@ -411,7 +413,6 @@ peers 給 3 至 5 個，dimensions 給 4 至 5 個。caveats 至少給 2 項提�
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
-exports.comparePeers = comparePeers;
 async function generateBacktestPlan(req) {
     const strategy = req.strategy.trim();
     if (!strategy) {
@@ -472,4 +473,3 @@ common_biases 至少給 3 項。`;
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }
-exports.generateBacktestPlan = generateBacktestPlan;

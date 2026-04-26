@@ -467,8 +467,8 @@ router.post('/discover', async (req, res) => {
         if (tickers.length === 0) {
             return res.status(400).json({ error: '沒有可掃描的 ticker' });
         }
-        if (tickers.length > 100) {
-            return res.status(400).json({ error: '一次最多掃 100 檔（避免 quota 爆掉）' });
+        if (tickers.length > 300) {
+            return res.status(400).json({ error: '一次最多掃 300 檔（避免 quota 爆掉）' });
         }
         const validModes = ['revenue_growth', 'price_momentum', 'dual', 'mean_reversion'];
         const m = validModes.includes(mode) ? mode : 'dual';

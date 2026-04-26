@@ -19,15 +19,30 @@ var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (
 }) : function(o, v) {
     o["default"] = v;
 });
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.cancelExecution = exports.confirmExecution = exports.startRadarExecution = exports.startExecution = exports.closeSession = exports.getActiveSession = void 0;
+exports.getActiveSession = getActiveSession;
+exports.closeSession = closeSession;
+exports.startExecution = startExecution;
+exports.startRadarExecution = startRadarExecution;
+exports.confirmExecution = confirmExecution;
+exports.cancelExecution = cancelExecution;
 const playwright_1 = require("playwright");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
@@ -39,7 +54,6 @@ let activeSession = null;
 function getActiveSession() {
     return activeSession;
 }
-exports.getActiveSession = getActiveSession;
 async function closeSession() {
     try {
         if (activePage) {
@@ -57,7 +71,6 @@ async function closeSession() {
     }
     activeSession = null;
 }
-exports.closeSession = closeSession;
 /**
  * 開啟貼文頁面，定位留言框並填入草稿，停留等待人工確認
  */
@@ -175,7 +188,6 @@ async function startExecution(postId, draftId, postUrl, draftText) {
     }
     return activeSession;
 }
-exports.startExecution = startExecution;
 /**
  * 雷達模式執行：follow / comment / both
  * - follow: 開啟作者個人頁，定位追蹤按鈕
@@ -316,7 +328,6 @@ async function startRadarExecution(postId, draftId, postUrl, draftText, actionTy
     }
     return activeSession;
 }
-exports.startRadarExecution = startRadarExecution;
 /**
  * 使用者確認已手動送出，記錄並關閉瀏覽器
  */
@@ -328,11 +339,9 @@ async function confirmExecution() {
     await closeSession();
     return { postId, draftId };
 }
-exports.confirmExecution = confirmExecution;
 /**
  * 取消執行，關閉瀏覽器
  */
 async function cancelExecution() {
     await closeSession();
 }
-exports.cancelExecution = cancelExecution;

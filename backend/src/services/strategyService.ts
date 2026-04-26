@@ -6,6 +6,7 @@
 
 import { fetchTaiwanStockPrice, fetchUSStockPrice, fetchMonthRevenue, PriceRow } from './finmindService';
 import { fmpHistoricalPrice, FmpHistoricalLight } from './fmpService';
+import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 
 // ─────────────────────────────────────────────
 // 共用：抓 daily close 序列（自動偵測 TW / US，Date 由舊到新）
@@ -119,8 +120,12 @@ const TW_NAME_LOCAL: Record<string, string> = {
   '3661': '世芯-KY',
 };
 
+const TW_FUTURES_NAME_MAP = new Map(TW_STOCK_FUTURES.map((s) => [s.id, s.name]));
+
 function nameOf(ticker: string, market: string): string | undefined {
-  if (market === 'tw') return TW_NAME_LOCAL[ticker];
+  if (market === 'tw') {
+    return TW_NAME_LOCAL[ticker] || TW_FUTURES_NAME_MAP.get(ticker);
+  }
   return undefined;
 }
 
@@ -318,35 +323,16 @@ const TW_UNIVERSES_BASE: Record<string, { label: string; tickers: string[] }> = 
   },
 };
 
-// 全市場掃描：加上額外大型 / 中型 / 熱門個股，去重後總計 ~80 檔
-const TW_BROAD_EXTRAS = [
-  // 航運
-  '2603', '2609', '2615',
-  // 生技醫療
-  '4174', '4128', '6446', '1722', '4904',
-  // 通訊網路
-  '4904', '3045', '3045',
-  // 觀光餐飲
-  '2727', '2723', '8454',
-  // 其他電子 / 中型權值
-  '6505', '2912', '2603', '2618', '5871', '2867',
-  // 半導體中下游 / 二線
-  '8046', '2401', '6442', '3293', '4958', '6488', '3293', '3105', '3596',
-  // ETF 龍頭可選；先不加
-];
-
-const TW_ALL_TICKERS = Array.from(
-  new Set([
-    ...Object.values(TW_UNIVERSES_BASE).flatMap((u) => u.tickers),
-    ...TW_BROAD_EXTRAS,
-  ])
-);
+// 股票期貨標的全清單（263 檔，期交所 2026/03 更新）— 流動性最高的台股
+const TW_FUTURES_TICKERS = TW_STOCK_FUTURES
+  .filter((s) => /^\d{4}$/.test(s.id) && !/ETF/i.test(s.name)) // 排除 ETF
+  .map((s) => s.id);
 
 export const TW_UNIVERSES: Record<string, { label: string; tickers: string[] }> = {
   ...TW_UNIVERSES_BASE,
   tw_all: {
-    label: `台股全市場掃描（約 ${TW_ALL_TICKERS.length} 檔，較慢）`,
-    tickers: TW_ALL_TICKERS,
+    label: `股期標的全掃描（${TW_FUTURES_TICKERS.length} 檔，較慢約 2 分鐘）`,
+    tickers: TW_FUTURES_TICKERS,
   },
 };
 

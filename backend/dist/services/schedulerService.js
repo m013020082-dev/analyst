@@ -3,7 +3,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.startScheduler = exports.createJob = void 0;
+exports.createJob = createJob;
+exports.startScheduler = startScheduler;
 const node_cron_1 = __importDefault(require("node-cron"));
 const client_1 = require("../db/client");
 const searchService_1 = require("./searchService");
@@ -91,7 +92,6 @@ async function createJob(job) {
     });
     activeTasks.set(job.id, task);
 }
-exports.createJob = createJob;
 async function startScheduler() {
     const res = await (0, client_1.query)('SELECT * FROM scheduled_jobs WHERE enabled = true');
     for (const job of res.rows) {
@@ -99,4 +99,3 @@ async function startScheduler() {
     }
     console.log(`Scheduler started with ${res.rows.length} active jobs`);
 }
-exports.startScheduler = startScheduler;

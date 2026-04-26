@@ -8,7 +8,9 @@
  * Step 5: 內容審稿
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.runPipelineForTopic = exports.composeForTopic = exports.callMiniMax = void 0;
+exports.callMiniMax = callMiniMax;
+exports.composeForTopic = composeForTopic;
+exports.runPipelineForTopic = runPipelineForTopic;
 const antiSpamService_1 = require("./antiSpamService");
 const MINIMAX_API_KEY = process.env.MINIMAX_API_KEY || '';
 const MINIMAX_BASE_URL = 'https://api.minimax.chat/v1';
@@ -33,7 +35,6 @@ async function callMiniMax(systemPrompt, userPrompt) {
     let content = data.choices?.[0]?.message?.content || '';
     return content.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
-exports.callMiniMax = callMiniMax;
 function parseJSON(text, fallback) {
     try {
         const match = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
@@ -166,7 +167,6 @@ async function composeForTopic(brand, topic) {
         passed: audit.passed,
     };
 }
-exports.composeForTopic = composeForTopic;
 /** 執行完整 Pipeline，針對單一話題 */
 async function runPipelineForTopic(brand, topic) {
     // Step 2: 相關性評估（AI 生成話題已針對品牌，跳過篩選；Google Trends 才需要）
@@ -200,4 +200,3 @@ async function runPipelineForTopic(brand, topic) {
         passed: audit.passed,
     };
 }
-exports.runPipelineForTopic = runPipelineForTopic;

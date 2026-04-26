@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.generateDrafts = void 0;
+exports.generateDrafts = generateDrafts;
 const antiSpamService_1 = require("./antiSpamService");
 const client_1 = require("../db/client");
 const MINIMAX_API_KEY = process.env.MINIMAX_API_KEY || '';
@@ -115,4 +115,3 @@ ${emojiGuide}${replyNoteSection}
         };
     });
 }
-exports.generateDrafts = generateDrafts;

@@ -9,7 +9,12 @@
  * Doc：https://finmindtrade.com/analysis/#/data/get
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getTaiwanStockSummary = exports.fetchTaiwanStockInfo = exports.fetchUSStockPrice = exports.fetchTaiwanStockPrice = exports.fetchFinancialStatements = exports.fetchMonthRevenue = void 0;
+exports.fetchMonthRevenue = fetchMonthRevenue;
+exports.fetchFinancialStatements = fetchFinancialStatements;
+exports.fetchTaiwanStockPrice = fetchTaiwanStockPrice;
+exports.fetchUSStockPrice = fetchUSStockPrice;
+exports.fetchTaiwanStockInfo = fetchTaiwanStockInfo;
+exports.getTaiwanStockSummary = getTaiwanStockSummary;
 const BASE = 'https://api.finmindtrade.com/api/v4/data';
 function getToken() {
     const t = process.env.FINMIND_TOKEN || '';
@@ -63,7 +68,6 @@ async function fetchMonthRevenue(stockId, monthsBack = 24) {
     cacheSet(key, data);
     return data;
 }
-exports.fetchMonthRevenue = fetchMonthRevenue;
 async function fetchFinancialStatements(stockId, yearsBack = 3) {
     const key = `fin|${stockId}|${yearsBack}`;
     const hit = cacheGet(key);
@@ -79,7 +83,6 @@ async function fetchFinancialStatements(stockId, yearsBack = 3) {
     cacheSet(key, data);
     return data;
 }
-exports.fetchFinancialStatements = fetchFinancialStatements;
 async function fetchTaiwanStockPrice(stockId, daysBack = 365) {
     const key = `price|${stockId}|${daysBack}`;
     const hit = cacheGet(key);
@@ -95,7 +98,6 @@ async function fetchTaiwanStockPrice(stockId, daysBack = 365) {
     cacheSet(key, data);
     return data;
 }
-exports.fetchTaiwanStockPrice = fetchTaiwanStockPrice;
 async function fetchUSStockPrice(stockId, daysBack = 365) {
     const key = `usprice|${stockId}|${daysBack}`;
     const hit = cacheGet(key);
@@ -111,7 +113,6 @@ async function fetchUSStockPrice(stockId, daysBack = 365) {
     cacheSet(key, data);
     return data;
 }
-exports.fetchUSStockPrice = fetchUSStockPrice;
 async function fetchTaiwanStockInfo(stockId) {
     const key = `info|${stockId || 'all'}`;
     const hit = cacheGet(key);
@@ -124,7 +125,6 @@ async function fetchTaiwanStockInfo(stockId) {
     cacheSet(key, data);
     return data;
 }
-exports.fetchTaiwanStockInfo = fetchTaiwanStockInfo;
 const FINANCIAL_KEYS = [
     'EPS',
     'Revenue',
@@ -184,4 +184,3 @@ async function getTaiwanStockSummary(stockId) {
         fetched_at: new Date().toISOString(),
     };
 }
-exports.getTaiwanStockSummary = getTaiwanStockSummary;

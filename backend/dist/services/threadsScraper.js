@@ -4,7 +4,7 @@
  * 使用 Playwright + session cookies 爬取 threads.com 搜尋結果
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.scrapeThreadsPosts = void 0;
+exports.scrapeThreadsPosts = scrapeThreadsPosts;
 const uuid_1 = require("uuid");
 const types_1 = require("../types");
 const threadsAuth_1 = require("./threadsAuth");
@@ -265,4 +265,3 @@ async function scrapeThreadsPosts(keywords, workspaceId, timeRange = '24h', maxR
     console.log(`[Scraper] 共爬取 ${allPosts.length} 篇貼文`);
     return allPosts;
 }
-exports.scrapeThreadsPosts = scrapeThreadsPosts;

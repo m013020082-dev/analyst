@@ -6,7 +6,10 @@
  * - 台股：每月 10 日前公布上月月營收（這是法規）— 估計下次公布日
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.runQuickBacktest = exports.getSectorHeatmap = exports.getTwName = exports.getUpcomingEvents = void 0;
+exports.getUpcomingEvents = getUpcomingEvents;
+exports.getTwName = getTwName;
+exports.getSectorHeatmap = getSectorHeatmap;
+exports.runQuickBacktest = runQuickBacktest;
 const CACHE = new Map();
 const TTL = 30 * 60 * 1000; // 30 min
 function cacheGet(k) {
@@ -131,7 +134,6 @@ async function getUpcomingEvents(tickers, horizonDays = 14) {
     events.sort((a, b) => a.days_until - b.days_until);
     return events;
 }
-exports.getUpcomingEvents = getUpcomingEvents;
 // ─────────────────────────────────────────────
 // 產業熱力圖（Sector Heatmap）
 // ─────────────────────────────────────────────
@@ -161,7 +163,6 @@ const TW_NAME_MAP = {
 function getTwName(ticker) {
     return TW_NAME_MAP[ticker] || ticker;
 }
-exports.getTwName = getTwName;
 async function compute30dReturn(stockId) {
     try {
         const rows = await (0, finmindService_1.fetchTaiwanStockPrice)(stockId, 45);
@@ -233,7 +234,6 @@ async function getSectorHeatmap() {
     void finmindService_1.fetchTaiwanStockInfo;
     return sectors;
 }
-exports.getSectorHeatmap = getSectorHeatmap;
 // ─────────────────────────────────────────────
 // JS 內建簡易回測（Quick Backtest）
 // ─────────────────────────────────────────────
@@ -454,4 +454,3 @@ async function runQuickBacktest(params) {
         },
     };
 }
-exports.runQuickBacktest = runQuickBacktest;

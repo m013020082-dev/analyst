@@ -4,7 +4,18 @@
  * 帳號資料儲存於資料庫（accounts 表），支援多帳號切換
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.createAuthenticatedContext = exports.startBrowserLogin = exports.getBrowserLoginStatus = exports.clearActiveSession = exports.hasSession = exports.updateAccountCookies = exports.updateAccountUsername = exports.switchAccount = exports.deleteAccount = exports.addAccount = exports.getActiveAccount = exports.getAccounts = void 0;
+exports.getAccounts = getAccounts;
+exports.getActiveAccount = getActiveAccount;
+exports.addAccount = addAccount;
+exports.deleteAccount = deleteAccount;
+exports.switchAccount = switchAccount;
+exports.updateAccountUsername = updateAccountUsername;
+exports.updateAccountCookies = updateAccountCookies;
+exports.hasSession = hasSession;
+exports.clearActiveSession = clearActiveSession;
+exports.getBrowserLoginStatus = getBrowserLoginStatus;
+exports.startBrowserLogin = startBrowserLogin;
+exports.createAuthenticatedContext = createAuthenticatedContext;
 const playwright_1 = require("playwright");
 const client_1 = require("../db/client");
 const uuid_1 = require("uuid");
@@ -18,7 +29,6 @@ async function getAccounts(userId) {
     const res = await (0, client_1.query)('SELECT id, name, username, is_active, created_at FROM accounts ORDER BY created_at ASC');
     return res.rows;
 }
-exports.getAccounts = getAccounts;
 async function getActiveAccount(userId) {
     if (userId) {
         const res = await (0, client_1.query)('SELECT * FROM accounts WHERE is_active = true AND user_id = $1 LIMIT 1', [userId]);
@@ -27,7 +37,6 @@ async function getActiveAccount(userId) {
     const res = await (0, client_1.query)('SELECT * FROM accounts WHERE is_active = true LIMIT 1');
     return res.rows[0] || null;
 }
-exports.getActiveAccount = getActiveAccount;
 async function addAccount(name, rawCookies, userId) {
     const sessionData = buildStorageState(rawCookies);
     const id = (0, uuid_1.v4)();
@@ -38,7 +47,6 @@ async function addAccount(name, rawCookies, userId) {
      RETURNING id, name, username, is_active, created_at`, [id, name, '', JSON.stringify(sessionData), isFirstAccount, userId || null]);
     return res.rows[0];
 }
-exports.addAccount = addAccount;
 async function deleteAccount(id, userId) {
     const acc = await (0, client_1.query)('SELECT is_active FROM accounts WHERE id = $1', [id]);
     await (0, client_1.query)('DELETE FROM accounts WHERE id = $1', [id]);
@@ -52,7 +60,6 @@ async function deleteAccount(id, userId) {
         }
     }
 }
-exports.deleteAccount = deleteAccount;
 async function switchAccount(id, userId) {
     if (userId) {
         await (0, client_1.query)('UPDATE accounts SET is_active = false WHERE user_id = $1', [userId]);
@@ -63,11 +70,9 @@ async function switchAccount(id, userId) {
     const res = await (0, client_1.query)('UPDATE accounts SET is_active = true WHERE id = $1 RETURNING id, name, username, is_active, created_at', [id]);
     return res.rows[0] || null;
 }
-exports.switchAccount = switchAccount;
 async function updateAccountUsername(id, username) {
     await (0, client_1.query)('UPDATE accounts SET username = $1 WHERE id = $2', [username, id]);
 }
-exports.updateAccountUsername = updateAccountUsername;
 async function updateAccountCookies(id, rawCookies) {
     const sessionData = buildStorageState(rawCookies);
     const res = await (0, client_1.query)(`UPDATE accounts SET session_data = $1 WHERE id = $2
@@ -76,20 +81,17 @@ async function updateAccountCookies(id, rawCookies) {
         throw new Error('帳號不存在');
     return res.rows[0];
 }
-exports.updateAccountCookies = updateAccountCookies;
 // ─── Session helpers ──────────────────────────────────────────────────────────
 async function hasSession(userId) {
     const acc = await getActiveAccount(userId);
     return !!(acc?.session_data);
 }
-exports.hasSession = hasSession;
 async function clearActiveSession() {
     const acc = await getActiveAccount();
     if (acc) {
         await (0, client_1.query)('UPDATE accounts SET session_data = NULL WHERE id = $1', [acc.id]);
     }
 }
-exports.clearActiveSession = clearActiveSession;
 // ─── Cookie parsing ───────────────────────────────────────────────────────────
 function parseCookies(raw) {
     raw = raw.trim();
@@ -137,7 +139,6 @@ let _loginCleanup = null;
 function getBrowserLoginStatus() {
     return _loginSession;
 }
-exports.getBrowserLoginStatus = getBrowserLoginStatus;
 async function startBrowserLogin(name) {
     // 清理舊的 session
     if (_loginCleanup) {
@@ -247,7 +248,6 @@ async function startBrowserLogin(name) {
         }
     }, 300000);
 }
-exports.startBrowserLogin = startBrowserLogin;
 // ─── Playwright context ───────────────────────────────────────────────────────
 async function createAuthenticatedContext() {
     const browser = await playwright_1.chromium.launch({
@@ -280,4 +280,3 @@ async function createAuthenticatedContext() {
     const context = await browser.newContext(contextOptions);
     return { browser, context };
 }
-exports.createAuthenticatedContext = createAuthenticatedContext;

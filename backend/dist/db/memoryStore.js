@@ -4,7 +4,8 @@
  * Data is lost on server restart. For development/demo only.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getTable = exports.memQuery = void 0;
+exports.memQuery = memQuery;
+exports.getTable = getTable;
 const tables = {
     workspaces: [],
     keywords: [],
@@ -36,7 +37,6 @@ function memQuery(text, params = []) {
     }
     return { rows: [] };
 }
-exports.memQuery = memQuery;
 function getTableName(text) {
     const match = text.match(/(?:from|into|update)\s+(\w+)/i);
     return match ? match[1].toLowerCase() : '';
@@ -213,4 +213,3 @@ function handleSelect(text, params) {
 function getTable(name) {
     return tables[name] || [];
 }
-exports.getTable = getTable;

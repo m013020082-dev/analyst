@@ -5,7 +5,7 @@
  * 資料源：FMP（VIX、^TNX 10Y treasury、^IRX 3M、TAIEX 透過 stooq）
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getMacroSnapshot = void 0;
+exports.getMacroSnapshot = getMacroSnapshot;
 const fmpService_1 = require("./fmpService");
 const finmindService_1 = require("./finmindService");
 async function fetchFmpQuoteSafe(symbol) {
@@ -168,4 +168,3 @@ async function getMacroSnapshot() {
         overall_risk: overall,
     };
 }
-exports.getMacroSnapshot = getMacroSnapshot;

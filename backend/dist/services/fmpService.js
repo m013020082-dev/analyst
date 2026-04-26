@@ -9,7 +9,13 @@
  * Free tier：250 calls/day，annual ratios/key-metrics + quarterly income-statement
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getUSStockSummary = exports.fmpRatiosAnnual = exports.fmpHistoricalPrice = exports.fmpKeyMetricsAnnual = exports.fmpIncomeStatementsQuarterly = exports.fmpQuote = exports.fmpProfile = void 0;
+exports.fmpProfile = fmpProfile;
+exports.fmpQuote = fmpQuote;
+exports.fmpIncomeStatementsQuarterly = fmpIncomeStatementsQuarterly;
+exports.fmpKeyMetricsAnnual = fmpKeyMetricsAnnual;
+exports.fmpHistoricalPrice = fmpHistoricalPrice;
+exports.fmpRatiosAnnual = fmpRatiosAnnual;
+exports.getUSStockSummary = getUSStockSummary;
 const BASE = 'https://financialmodelingprep.com/stable';
 function getKey() {
     const k = process.env.FMP_API_KEY || '';
@@ -59,7 +65,6 @@ async function fmpProfile(symbol) {
     cacheSet(key, p);
     return p;
 }
-exports.fmpProfile = fmpProfile;
 async function fmpQuote(symbol) {
     const key = `quote|${symbol}`;
     const hit = cacheGet(key);
@@ -70,7 +75,6 @@ async function fmpQuote(symbol) {
     cacheSet(key, q);
     return q;
 }
-exports.fmpQuote = fmpQuote;
 async function fmpIncomeStatementsQuarterly(symbol, limit = 5) {
     // Free tier: limit max 5
     const cappedLimit = Math.min(limit, 5);
@@ -86,7 +90,6 @@ async function fmpIncomeStatementsQuarterly(symbol, limit = 5) {
     cacheSet(key, arr);
     return arr;
 }
-exports.fmpIncomeStatementsQuarterly = fmpIncomeStatementsQuarterly;
 async function fmpKeyMetricsAnnual(symbol, limit = 3) {
     const key = `metrics|${symbol}|${limit}`;
     const hit = cacheGet(key);
@@ -100,7 +103,6 @@ async function fmpKeyMetricsAnnual(symbol, limit = 3) {
     cacheSet(key, arr);
     return arr;
 }
-exports.fmpKeyMetricsAnnual = fmpKeyMetricsAnnual;
 async function fmpHistoricalPrice(symbol) {
     const key = `hist|${symbol}`;
     const hit = cacheGet(key);
@@ -110,7 +112,6 @@ async function fmpHistoricalPrice(symbol) {
     cacheSet(key, arr);
     return arr;
 }
-exports.fmpHistoricalPrice = fmpHistoricalPrice;
 async function fmpRatiosAnnual(symbol, limit = 3) {
     const key = `ratios|${symbol}|${limit}`;
     const hit = cacheGet(key);
@@ -124,7 +125,6 @@ async function fmpRatiosAnnual(symbol, limit = 3) {
     cacheSet(key, arr);
     return arr;
 }
-exports.fmpRatiosAnnual = fmpRatiosAnnual;
 async function getUSStockSummary(symbol) {
     const sym = symbol.toUpperCase();
     const [profile, quote, income, metrics, ratios] = await Promise.all([
@@ -195,4 +195,3 @@ async function getUSStockSummary(symbol) {
         fetched_at: new Date().toISOString(),
     };
 }
-exports.getUSStockSummary = getUSStockSummary;

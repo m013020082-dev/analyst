@@ -4,7 +4,9 @@
  * https://developers.facebook.com/docs/threads
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.publishTextPost = exports.refreshAccessToken = exports.verifyTokenAndGetUser = void 0;
+exports.verifyTokenAndGetUser = verifyTokenAndGetUser;
+exports.refreshAccessToken = refreshAccessToken;
+exports.publishTextPost = publishTextPost;
 const THREADS_API_BASE = 'https://graph.threads.net/v1.0';
 /** 驗證 Access Token 並取得用戶資訊 */
 async function verifyTokenAndGetUser(accessToken) {
@@ -21,7 +23,6 @@ async function verifyTokenAndGetUser(accessToken) {
         profile_picture_url: data.threads_profile_picture_url || '',
     };
 }
-exports.verifyTokenAndGetUser = verifyTokenAndGetUser;
 /** 刷新 Long-lived Access Token */
 async function refreshAccessToken(accessToken) {
     const url = `${THREADS_API_BASE.replace('/v1.0', '')}/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(accessToken)}`;
@@ -37,7 +38,6 @@ async function refreshAccessToken(accessToken) {
         token_expires_at: Date.now() + expiresInSeconds * 1000,
     };
 }
-exports.refreshAccessToken = refreshAccessToken;
 /** 發布純文字貼文（兩步驟流程） */
 async function publishTextPost(threadsUserId, accessToken, content) {
     try {
@@ -81,4 +81,3 @@ async function publishTextPost(threadsUserId, accessToken, content) {
         return { success: false, error: err.message };
     }
 }
-exports.publishTextPost = publishTextPost;
