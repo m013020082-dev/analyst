@@ -664,6 +664,12 @@ export interface StockOpinionResult {
   bear_case: string;
   valuation_framework: string;
   watch_indicators: string[];
+  target_price: { low: number | null; mid: number | null; high: number | null; basis: string };
+  rating: { call: 'buy' | 'hold' | 'sell'; confidence: 'low' | 'medium' | 'high'; horizon: string; note: string };
+  return_scenarios: { bear: string; base: string; bull: string; assumption: string };
+  financial_summary: { item: string; value: string; period: string; note: string }[];
+  market_direction: { direction: 'up' | 'down' | 'sideways'; horizon: string; confidence: 'low' | 'medium' | 'high'; reasoning: string };
+  data_freshness_note: string;
   disclaimer: string;
 }
 

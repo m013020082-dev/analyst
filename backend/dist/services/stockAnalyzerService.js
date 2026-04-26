@@ -184,28 +184,69 @@ async function generateStockOpinion(req) {
     }
     const ticker = (req.ticker || '').trim();
     const region = req.region || '台股 / 美股';
-    const prompt = `請以資深個股分析師身分，針對下列公司給出明確的觀點與估值看法。
-使用者是有經驗的個人投資者，會自行判斷。
+    const prompt = `請以資深個股分析師身分，針對下列公司給出完整的研究觀點。
+使用者是有經驗的個人投資者，會自行判斷。請給出具體數字，不要含糊。
 
 公司：${company}${ticker ? `（代碼：${ticker}）` : ''}
 市場：${region}
 
-請只輸出以下 JSON：
+請只輸出以下 JSON（所有數字以當地貨幣計價）：
 {
   "business_model": "120 字內描述商業模式與營收來源",
   "moat": [
-    { "factor": "護城河因子 1（例：規模經濟、網路效應、轉換成本、品牌、專利、特許）",
+    { "factor": "護城河因子（規模/網路效應/轉換成本/品牌/專利/特許）",
       "strength": "strong | medium | weak",
       "note": "20 字內補充" }
   ],
   "financial_focus": ["檢視財報時應重點觀察的項目 1", "項目 2", "項目 3", "項目 4"],
   "bull_case": "100 字內，看多方論述的核心邏輯",
   "bear_case": "100 字內，看空方論述的核心邏輯",
-  "valuation_framework": "100 字內，給出明確的估值方法 + 你估的合理區間（例：以 PEG 評估，未來一年合理 P/E 在 18-22 區間，相比目前 25 偏貴）。如果你不掌握最新股價或財報，請明確說「我手邊資料截止 OO，請以最新數字為準」",
-  "watch_indicators": ["可量化追蹤指標 1", "指標 2", "指標 3"]
+  "valuation_framework": "100 字內，估值方法 + 合理區間（如 PEG/PE/DCF 與背後假設）",
+  "watch_indicators": ["可量化追蹤指標 1", "指標 2", "指標 3"],
+
+  "target_price": {
+    "low": 給一個你覺得的悲觀情境合理價（數字，無單位用區域貨幣）,
+    "mid": 基本情境合理價,
+    "high": 樂觀情境合理價,
+    "basis": "60 字內：以何種估值方法 + 哪個假設推算（例：以 PE 18x × 預估 EPS 50 = 900）"
+  },
+
+  "rating": {
+    "call": "buy | hold | sell",
+    "confidence": "low | medium | high",
+    "horizon": "適用的時間區間（例：未來 6-12 個月）",
+    "note": "40 字內：為什麼是這個評等"
+  },
+
+  "return_scenarios": {
+    "bear": "悲觀情境的預期年化報酬區間，例：-25% 至 -10%（不是保證，是依目前估值與假設推算）",
+    "base": "基本情境的預期年化報酬區間，例：5% 至 15%",
+    "bull": "樂觀情境的預期年化報酬區間，例：30% 至 50%",
+    "assumption": "60 字內：三情境背後的核心假設差異（產業景氣、客戶集中度、政策風險等）"
+  },
+
+  "financial_summary": [
+    { "item": "營收（最新年度）", "value": "你記憶中的數字", "period": "FY2023 等", "note": "需查證 / 我訓練截止點" },
+    { "item": "毛利率", "value": "%", "period": "...", "note": "..." },
+    { "item": "淨利率", "value": "%", "period": "...", "note": "..." },
+    { "item": "ROE", "value": "%", "period": "...", "note": "..." },
+    { "item": "本益比（當時）", "value": "x", "period": "...", "note": "..." }
+  ],
+
+  "market_direction": {
+    "direction": "up | down | sideways",
+    "horizon": "未來時間區間（例：未來 3 個月 / 未來 1 年）",
+    "confidence": "low | medium | high",
+    "reasoning": "100 字內：基於哪些催化劑 / 風險的方向性判斷（不是預測準確值）"
+  },
+
+  "data_freshness_note": "100 字內：你訓練資料的大致截止時間 + 哪些數字可能已經過時 + 應該優先查證哪些公開資料來源（例：公司財報、月營收、法說會逐字稿）"
 }
 
-moat 請給 3 至 5 項。estimate 可以給數字，但對任何具體數字明確標註「需查證」與你的記憶截止點。`;
+moat 給 3 至 5 項；financial_summary 給 5 至 8 項。
+重點：給具體數字，但每個數字旁邊用 note 欄位明確標註「需查證 / 大略記憶值 / 訓練截止 OOOO 年」。
+return_scenarios 是「依當前估值與假設推算」的情境，**絕對不要**寫成「保證」「必定」「鎖定」這類字眼。
+target_price 給數字（low/mid/high）讓使用者一眼看得到，無法給時填 null。`;
     const raw = await callMiniMax(prompt, 4096);
     const parsed = extractJson(raw);
     if (!parsed) {
@@ -213,6 +254,10 @@ moat 請給 3 至 5 項。estimate 可以給數字，但對任何具體數字明
     }
     const tc = (s) => (0, antiSpamService_1.convertToTraditional)(s || '');
     const validStrength = (s) => s === 'strong' || s === 'medium' || s === 'weak' ? s : 'medium';
+    const validCall = (s) => s === 'buy' || s === 'hold' || s === 'sell' ? s : 'hold';
+    const validConfidence = (s) => s === 'low' || s === 'medium' || s === 'high' ? s : 'medium';
+    const validDirection = (s) => s === 'up' || s === 'down' || s === 'sideways' ? s : 'sideways';
+    const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     return {
         company,
         ticker,
@@ -228,6 +273,37 @@ moat 請給 3 至 5 項。estimate 可以給數字，但對任何具體數字明
         bear_case: tc(parsed.bear_case),
         valuation_framework: tc(parsed.valuation_framework),
         watch_indicators: (parsed.watch_indicators || []).map(tc),
+        target_price: {
+            low: numOrNull(parsed.target_price?.low),
+            mid: numOrNull(parsed.target_price?.mid),
+            high: numOrNull(parsed.target_price?.high),
+            basis: tc(parsed.target_price?.basis || ''),
+        },
+        rating: {
+            call: validCall(parsed.rating?.call || 'hold'),
+            confidence: validConfidence(parsed.rating?.confidence || 'medium'),
+            horizon: tc(parsed.rating?.horizon || ''),
+            note: tc(parsed.rating?.note || ''),
+        },
+        return_scenarios: {
+            bear: tc(parsed.return_scenarios?.bear || ''),
+            base: tc(parsed.return_scenarios?.base || ''),
+            bull: tc(parsed.return_scenarios?.bull || ''),
+            assumption: tc(parsed.return_scenarios?.assumption || ''),
+        },
+        financial_summary: (parsed.financial_summary || []).map((f) => ({
+            item: tc(f.item),
+            value: tc(f.value),
+            period: tc(f.period),
+            note: tc(f.note),
+        })),
+        market_direction: {
+            direction: validDirection(parsed.market_direction?.direction || 'sideways'),
+            horizon: tc(parsed.market_direction?.horizon || ''),
+            confidence: validConfidence(parsed.market_direction?.confidence || 'medium'),
+            reasoning: tc(parsed.market_direction?.reasoning || ''),
+        },
+        data_freshness_note: tc(parsed.data_freshness_note || ''),
         disclaimer: exports.STOCK_DISCLAIMER,
     };
 }

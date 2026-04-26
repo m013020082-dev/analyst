@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Brain, Loader2, Shield, TrendingUp, TrendingDown, Calculator, Eye, Star, Check, Users, AlertCircle, Link2,
+  Target, Gavel, GitBranch, FileText, Compass, ArrowUp, ArrowDown, ArrowRight as ArrowRightIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { getStockOpinion, getPeerComparison, StockOpinionResult, PeerComparisonResult } from '../../api/client';
@@ -288,13 +289,172 @@ export function StockOpinionPanel({
             </div>
           </div>
 
+          {/* 目標價 */}
+          {(result.target_price.low || result.target_price.mid || result.target_price.high) && (
+            <div className="bg-gray-900 border border-amber-900/50 rounded-lg p-4">
+              <h4 className="text-xs font-semibold text-amber-400 mb-3 flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5" />
+                目標價區間
+                <span className="text-[10px] text-gray-500 font-normal">（依 AI 估值方法 + 假設推算，需自行查證）</span>
+              </h4>
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                <div className="bg-rose-900/20 border border-rose-900 rounded p-2 text-center">
+                  <div className="text-[10px] text-rose-400 mb-1">悲觀</div>
+                  <div className="text-lg font-bold text-rose-200 tabular-nums">{result.target_price.low ?? '—'}</div>
+                </div>
+                <div className="bg-amber-900/20 border border-amber-800 rounded p-2 text-center">
+                  <div className="text-[10px] text-amber-400 mb-1">基本</div>
+                  <div className="text-lg font-bold text-amber-200 tabular-nums">{result.target_price.mid ?? '—'}</div>
+                </div>
+                <div className="bg-emerald-900/20 border border-emerald-900 rounded p-2 text-center">
+                  <div className="text-[10px] text-emerald-400 mb-1">樂觀</div>
+                  <div className="text-lg font-bold text-emerald-200 tabular-nums">{result.target_price.high ?? '—'}</div>
+                </div>
+              </div>
+              <div className="text-[11px] text-gray-400">{result.target_price.basis}</div>
+            </div>
+          )}
+
+          {/* 買賣評等 */}
+          {result.rating.note && (
+            <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
+              <h4 className="text-xs font-semibold text-sky-400 mb-2 flex items-center gap-1.5">
+                <Gavel className="w-3.5 h-3.5" />
+                買賣評等
+              </h4>
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className={clsx(
+                  'px-3 py-1 text-sm font-bold rounded',
+                  result.rating.call === 'buy' && 'bg-emerald-700/40 text-emerald-200 border border-emerald-700',
+                  result.rating.call === 'hold' && 'bg-amber-700/40 text-amber-200 border border-amber-700',
+                  result.rating.call === 'sell' && 'bg-rose-700/40 text-rose-200 border border-rose-700',
+                )}>
+                  {result.rating.call === 'buy' ? '買進' : result.rating.call === 'sell' ? '賣出' : '中性'}
+                </span>
+                <span className="text-xs text-gray-400">
+                  信心度：<span className={clsx(
+                    'font-semibold',
+                    result.rating.confidence === 'high' && 'text-emerald-300',
+                    result.rating.confidence === 'medium' && 'text-amber-300',
+                    result.rating.confidence === 'low' && 'text-gray-300',
+                  )}>{result.rating.confidence === 'high' ? '高' : result.rating.confidence === 'low' ? '低' : '中'}</span>
+                </span>
+                <span className="text-xs text-gray-500">· {result.rating.horizon}</span>
+              </div>
+              <p className="text-xs text-gray-300 mt-2">{result.rating.note}</p>
+            </div>
+          )}
+
+          {/* 報酬情境 */}
+          {result.return_scenarios.assumption && (
+            <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
+              <h4 className="text-xs font-semibold text-purple-400 mb-2 flex items-center gap-1.5">
+                <GitBranch className="w-3.5 h-3.5" />
+                預期報酬情境
+                <span className="text-[10px] text-gray-500 font-normal">（情境推算，非保證）</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
+                <div className="bg-rose-900/15 border border-rose-900/60 rounded p-2">
+                  <div className="text-[10px] text-rose-400 mb-1">悲觀情境</div>
+                  <div className="text-xs text-rose-100">{result.return_scenarios.bear}</div>
+                </div>
+                <div className="bg-amber-900/15 border border-amber-900/60 rounded p-2">
+                  <div className="text-[10px] text-amber-400 mb-1">基本情境</div>
+                  <div className="text-xs text-amber-100">{result.return_scenarios.base}</div>
+                </div>
+                <div className="bg-emerald-900/15 border border-emerald-900/60 rounded p-2">
+                  <div className="text-[10px] text-emerald-400 mb-1">樂觀情境</div>
+                  <div className="text-xs text-emerald-100">{result.return_scenarios.bull}</div>
+                </div>
+              </div>
+              <div className="text-[11px] text-gray-400">
+                <span className="text-purple-400">三情境差別：</span>
+                {result.return_scenarios.assumption}
+              </div>
+            </div>
+          )}
+
+          {/* 財報摘要 */}
+          {result.financial_summary.length > 0 && (
+            <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
+              <h4 className="text-xs font-semibold text-cyan-400 mb-2 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                財報摘要
+                <span className="text-[10px] text-gray-500 font-normal">（AI 訓練截止記憶值，請以最新財報為準）</span>
+              </h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-gray-500 border-b border-gray-800">
+                      <th className="text-left py-1.5 pr-3 font-medium">項目</th>
+                      <th className="text-right py-1.5 pr-3 font-medium">數值</th>
+                      <th className="text-left py-1.5 pr-3 font-medium">期別</th>
+                      <th className="text-left py-1.5 font-medium">註記</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.financial_summary.map((f, i) => (
+                      <tr key={i} className="border-b border-gray-800/50 last:border-0">
+                        <td className="py-1.5 pr-3 text-gray-300">{f.item}</td>
+                        <td className="py-1.5 pr-3 text-right font-mono text-cyan-300">{f.value}</td>
+                        <td className="py-1.5 pr-3 text-gray-500">{f.period}</td>
+                        <td className="py-1.5 text-gray-500 text-[11px]">{f.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* 走勢方向 */}
+          {result.market_direction.reasoning && (
+            <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
+              <h4 className="text-xs font-semibold text-fuchsia-400 mb-2 flex items-center gap-1.5">
+                <Compass className="w-3.5 h-3.5" />
+                走勢方向觀察
+                <span className="text-[10px] text-gray-500 font-normal">（基於催化劑/風險判斷，非價格預測）</span>
+              </h4>
+              <div className="flex items-center gap-3 mb-2 flex-wrap">
+                <span className={clsx(
+                  'flex items-center gap-1 px-3 py-1 text-sm font-bold rounded',
+                  result.market_direction.direction === 'up' && 'bg-emerald-700/40 text-emerald-200 border border-emerald-700',
+                  result.market_direction.direction === 'sideways' && 'bg-gray-700/40 text-gray-200 border border-gray-700',
+                  result.market_direction.direction === 'down' && 'bg-rose-700/40 text-rose-200 border border-rose-700',
+                )}>
+                  {result.market_direction.direction === 'up' && <ArrowUp className="w-4 h-4" />}
+                  {result.market_direction.direction === 'sideways' && <ArrowRightIcon className="w-4 h-4" />}
+                  {result.market_direction.direction === 'down' && <ArrowDown className="w-4 h-4" />}
+                  {result.market_direction.direction === 'up' ? '偏多' : result.market_direction.direction === 'down' ? '偏空' : '盤整'}
+                </span>
+                <span className="text-xs text-gray-400">
+                  信心度：<span className={clsx(
+                    'font-semibold',
+                    result.market_direction.confidence === 'high' && 'text-emerald-300',
+                    result.market_direction.confidence === 'medium' && 'text-amber-300',
+                    result.market_direction.confidence === 'low' && 'text-gray-300',
+                  )}>{result.market_direction.confidence === 'high' ? '高' : result.market_direction.confidence === 'low' ? '低' : '中'}</span>
+                </span>
+                <span className="text-xs text-gray-500">· {result.market_direction.horizon}</span>
+              </div>
+              <p className="text-xs text-gray-300">{result.market_direction.reasoning}</p>
+            </div>
+          )}
+
           <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
             <h4 className="text-xs font-semibold text-amber-400 mb-2 flex items-center gap-1.5">
               <Calculator className="w-3.5 h-3.5" />
-              估值方法論（不含具體目標數字）
+              估值方法論
             </h4>
             <p className="text-sm text-gray-300 leading-relaxed">{result.valuation_framework}</p>
           </div>
+
+          {result.data_freshness_note && (
+            <div className="bg-gray-800/40 border border-gray-700 rounded-lg p-3 text-[11px] text-gray-400 leading-relaxed">
+              <strong className="text-gray-300">資料新鮮度：</strong>
+              {result.data_freshness_note}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
