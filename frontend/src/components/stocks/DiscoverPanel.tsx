@@ -33,7 +33,35 @@ export function DiscoverPanel() {
   const [meta, setMeta] = useState<{ total: number; passing: number } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [groupByIndustry, setGroupByIndustry] = useState(false);
-  const [sortBy, setSortBy] = useState<'score' | 'forecast'>('score');
+  type SortKey = 'score' | 'forecast' | 'close' | 'yoy3m' | 'streak' | 'r3m' | 'r6m' | 'rsi' | 'bb';
+  const [sortKey, setSortKey] = useState<SortKey>('score');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const handleSortClick = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir(sortDir === 'desc' ? 'asc' : 'desc');
+    } else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  };
+
+  const getSortValue = (r: DiscoverRow, key: SortKey): number => {
+    switch (key) {
+      case 'forecast': return r.forecast?.expected_pct ?? -9999;
+      case 'score': return r.composite_score ?? -9999;
+      case 'close': return r.latest_close ?? -9999;
+      case 'yoy3m': return r.revenue_yoy_3m ?? -9999;
+      case 'streak': return r.positive_yoy_streak ?? -9999;
+      case 'r3m': return r.return_3m ?? -9999;
+      case 'r6m': return r.return_6m ?? -9999;
+      case 'rsi': return r.rsi_14 ?? -9999;
+      case 'bb': return r.bb_position ?? -9999;
+    }
+  };
+
+  const sortIndicator = (key: SortKey) =>
+    sortKey === key ? <span className="ml-0.5 text-pink-300">{sortDir === 'desc' ? '↓' : '↑'}</span> : null;
 
   const { add: addToWatchlist, has: hasInWatchlist } = useWatchlist();
 
@@ -88,12 +116,9 @@ export function DiscoverPanel() {
 
   const filteredRows = showAll ? rows : rows.filter((r) => r.passes);
   const visibleRows = [...filteredRows].sort((a, b) => {
-    if (sortBy === 'forecast') {
-      const av = a.forecast?.expected_pct ?? -999;
-      const bv = b.forecast?.expected_pct ?? -999;
-      return bv - av;
-    }
-    return (b.composite_score ?? -999) - (a.composite_score ?? -999);
+    const av = getSortValue(a, sortKey);
+    const bv = getSortValue(b, sortKey);
+    return sortDir === 'desc' ? bv - av : av - bv;
   });
 
   // 「過熱訊號」判定：歷史分數很高但前瞻爆發力是高信心負值
@@ -328,30 +353,7 @@ export function DiscoverPanel() {
             <h3 className="text-sm font-semibold text-pink-300 flex-1">
               掃描結果：{meta.passing} / {meta.total} 檔通過篩選
             </h3>
-            <div className="flex items-center gap-1 text-[11px] text-gray-400">
-              <span>排序：</span>
-              <button
-                onClick={() => setSortBy('score')}
-                className={clsx(
-                  'px-1.5 py-0.5 rounded transition-colors',
-                  sortBy === 'score' ? 'bg-pink-900/60 text-pink-200' : 'text-gray-500 hover:text-pink-300'
-                )}
-                title="依過去動能分數高到低"
-              >
-                分數
-              </button>
-              <span className="text-gray-600">/</span>
-              <button
-                onClick={() => setSortBy('forecast')}
-                className={clsx(
-                  'px-1.5 py-0.5 rounded transition-colors',
-                  sortBy === 'forecast' ? 'bg-pink-900/60 text-pink-200' : 'text-gray-500 hover:text-pink-300'
-                )}
-                title="依前瞻爆發力期望高到低（看真正還有上漲機會的）"
-              >
-                爆發力
-              </button>
-            </div>
+            <span className="text-[10px] text-gray-500">點欄位排序</span>
             <button
               onClick={() => setGroupByIndustry(!groupByIndustry)}
               className={clsx(
@@ -400,27 +402,27 @@ export function DiscoverPanel() {
                   <th className="px-3 py-2 text-center font-medium"></th>
                   <th className="px-3 py-2 text-left font-medium">Ticker</th>
                   <th className="px-3 py-2 text-left font-medium">名稱</th>
-                  <th className="px-3 py-2 text-right font-medium">收盤</th>
+                  <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" onClick={() => handleSortClick('close')}>收盤{sortIndicator('close')}</th>
                   {mode !== 'mean_reversion' && (
                     <>
-                      <th className="px-3 py-2 text-right font-medium" title="近 3 月平均月營收 YoY">YoY 3M</th>
-                      <th className="px-3 py-2 text-right font-medium" title="連續 YoY > 0 月數">連續</th>
-                      <th className="px-3 py-2 text-right font-medium">3M</th>
-                      <th className="px-3 py-2 text-right font-medium">6M</th>
+                      <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" title="近 3 月平均月營收 YoY" onClick={() => handleSortClick('yoy3m')}>YoY 3M{sortIndicator('yoy3m')}</th>
+                      <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" title="連續 YoY > 0 月數" onClick={() => handleSortClick('streak')}>連續{sortIndicator('streak')}</th>
+                      <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" onClick={() => handleSortClick('r3m')}>3M{sortIndicator('r3m')}</th>
+                      <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" onClick={() => handleSortClick('r6m')}>6M{sortIndicator('r6m')}</th>
                     </>
                   )}
                   {mode === 'mean_reversion' && (
                     <>
-                      <th className="px-3 py-2 text-right font-medium" title="14 日 RSI">RSI(14)</th>
-                      <th className="px-3 py-2 text-right font-medium" title="價格在 Bollinger Band 中的位置（-1 = 下軌、+1 = 上軌）">BB 位置</th>
-                      <th className="px-3 py-2 text-right font-medium">3M</th>
+                      <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" title="14 日 RSI" onClick={() => handleSortClick('rsi')}>RSI(14){sortIndicator('rsi')}</th>
+                      <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" title="價格在 Bollinger Band 中的位置（-1 = 下軌、+1 = 上軌）" onClick={() => handleSortClick('bb')}>BB 位置{sortIndicator('bb')}</th>
+                      <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" onClick={() => handleSortClick('r3m')}>3M{sortIndicator('r3m')}</th>
                     </>
                   )}
-                  <th className="px-3 py-2 text-right font-medium" title="動能分數 — 看過去（已實現的營收 + 價格動能）">
-                    分數 <span className="text-[9px] text-gray-500 font-normal">(過去)</span>
+                  <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" title="動能分數 — 看過去（已實現的營收 + 價格動能）" onClick={() => handleSortClick('score')}>
+                    分數 <span className="text-[9px] text-gray-500 font-normal">(過去)</span>{sortIndicator('score')}
                   </th>
-                  <th className="px-3 py-2 text-right font-medium" title="模型推估未來 1-3 月期望漲跌幅 — 訊號延伸推算，非預測。注意：分數高時這欄常出現負值（已漲多）">
-                    爆發力 (1-3M) <span className="text-[9px] text-gray-500 font-normal">(未來)</span>
+                  <th className="px-3 py-2 text-right font-medium cursor-pointer hover:text-pink-300 select-none" title="模型推估未來 1-3 月期望漲跌幅 — 訊號延伸推算，非預測。注意：分數高時這欄常出現負值（已漲多）" onClick={() => handleSortClick('forecast')}>
+                    爆發力 (1-3M) <span className="text-[9px] text-gray-500 font-normal">(未來)</span>{sortIndicator('forecast')}
                   </th>
                   <th className="px-3 py-2 text-center font-medium">+</th>
                 </tr>
