@@ -33,6 +33,7 @@ export function DiscoverPanel() {
   const [meta, setMeta] = useState<{ total: number; passing: number } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [groupByIndustry, setGroupByIndustry] = useState(false);
+  const [sortBy, setSortBy] = useState<'score' | 'forecast'>('score');
 
   const { add: addToWatchlist, has: hasInWatchlist } = useWatchlist();
 
@@ -85,7 +86,21 @@ export function DiscoverPanel() {
     return 'text-rose-300 font-bold';
   };
 
-  const visibleRows = showAll ? rows : rows.filter((r) => r.passes);
+  const filteredRows = showAll ? rows : rows.filter((r) => r.passes);
+  const visibleRows = [...filteredRows].sort((a, b) => {
+    if (sortBy === 'forecast') {
+      const av = a.forecast?.expected_pct ?? -999;
+      const bv = b.forecast?.expected_pct ?? -999;
+      return bv - av;
+    }
+    return (b.composite_score ?? -999) - (a.composite_score ?? -999);
+  });
+
+  // 「過熱訊號」判定：歷史分數很高但前瞻爆發力是高信心負值
+  const isOverheatedTrap = (r: DiscoverRow): boolean => {
+    if (!r.forecast) return false;
+    return r.forecast.confidence === 'high' && r.forecast.expected_pct < -5 && (r.composite_score ?? 0) > 30;
+  };
 
   const renderForecastCell = (r: DiscoverRow) => {
     if (!r.forecast) return <td className="px-3 py-2 text-right font-mono text-gray-600">—</td>;
@@ -313,6 +328,30 @@ export function DiscoverPanel() {
             <h3 className="text-sm font-semibold text-pink-300 flex-1">
               掃描結果：{meta.passing} / {meta.total} 檔通過篩選
             </h3>
+            <div className="flex items-center gap-1 text-[11px] text-gray-400">
+              <span>排序：</span>
+              <button
+                onClick={() => setSortBy('score')}
+                className={clsx(
+                  'px-1.5 py-0.5 rounded transition-colors',
+                  sortBy === 'score' ? 'bg-pink-900/60 text-pink-200' : 'text-gray-500 hover:text-pink-300'
+                )}
+                title="依過去動能分數高到低"
+              >
+                分數
+              </button>
+              <span className="text-gray-600">/</span>
+              <button
+                onClick={() => setSortBy('forecast')}
+                className={clsx(
+                  'px-1.5 py-0.5 rounded transition-colors',
+                  sortBy === 'forecast' ? 'bg-pink-900/60 text-pink-200' : 'text-gray-500 hover:text-pink-300'
+                )}
+                title="依前瞻爆發力期望高到低（看真正還有上漲機會的）"
+              >
+                爆發力
+              </button>
+            </div>
             <button
               onClick={() => setGroupByIndustry(!groupByIndustry)}
               className={clsx(
@@ -377,8 +416,12 @@ export function DiscoverPanel() {
                       <th className="px-3 py-2 text-right font-medium">3M</th>
                     </>
                   )}
-                  <th className="px-3 py-2 text-right font-medium">分數</th>
-                  <th className="px-3 py-2 text-right font-medium" title="模型推估未來 1-3 月期望漲跌幅 — 訊號延伸推算，非預測">爆發力 (1-3M)</th>
+                  <th className="px-3 py-2 text-right font-medium" title="動能分數 — 看過去（已實現的營收 + 價格動能）">
+                    分數 <span className="text-[9px] text-gray-500 font-normal">(過去)</span>
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium" title="模型推估未來 1-3 月期望漲跌幅 — 訊號延伸推算，非預測。注意：分數高時這欄常出現負值（已漲多）">
+                    爆發力 (1-3M) <span className="text-[9px] text-gray-500 font-normal">(未來)</span>
+                  </th>
                   <th className="px-3 py-2 text-center font-medium">+</th>
                 </tr>
               </thead>
@@ -386,14 +429,18 @@ export function DiscoverPanel() {
               <tbody>
                 {visibleRows.map((r, i) => {
                   const inList = hasInWatchlist(r.ticker, r.ticker);
+                  const trap = isOverheatedTrap(r);
                   return (
                     <tr key={r.ticker} className={clsx(
                       'border-t border-gray-800 text-gray-300 hover:bg-gray-800/50',
-                      !r.passes && 'opacity-50'
+                      !r.passes && 'opacity-50',
+                      trap && 'bg-amber-950/30'
                     )}>
                       <td className="px-3 py-2 text-gray-500 font-mono">{i + 1}</td>
                       <td className="px-3 py-2 text-center">
-                        {r.passes ? (
+                        {trap ? (
+                          <span title="分數高但爆發力為負且高信心 — 已漲多，模型預期回吐" className="text-amber-400">⚠️</span>
+                        ) : r.passes ? (
                           <Check className="w-3.5 h-3.5 text-emerald-400 inline" />
                         ) : (
                           <X className="w-3.5 h-3.5 text-gray-600 inline" />
@@ -486,14 +533,16 @@ export function DiscoverPanel() {
                     </tr>
                     {ind_rows.map((r, i) => {
                       const inList = hasInWatchlist(r.ticker, r.ticker);
+                      const trap = isOverheatedTrap(r);
                       return (
                         <tr key={r.ticker} className={clsx(
                           'border-t border-gray-800 text-gray-300 hover:bg-gray-800/50',
-                          !r.passes && 'opacity-50'
+                          !r.passes && 'opacity-50',
+                          trap && 'bg-amber-950/30'
                         )}>
                           <td className="px-3 py-2 text-gray-500 font-mono">{i + 1}</td>
                           <td className="px-3 py-2 text-center">
-                            {r.passes ? <Check className="w-3.5 h-3.5 text-emerald-400 inline" /> : <X className="w-3.5 h-3.5 text-gray-600 inline" />}
+                            {trap ? <span title="分數高但爆發力為負且高信心 — 已漲多，模型預期回吐" className="text-amber-400">⚠️</span> : r.passes ? <Check className="w-3.5 h-3.5 text-emerald-400 inline" /> : <X className="w-3.5 h-3.5 text-gray-600 inline" />}
                           </td>
                           <td className="px-3 py-2 font-mono text-pink-300">{r.ticker}</td>
                           <td className="px-3 py-2 text-gray-200">{r.name || '—'}</td>
