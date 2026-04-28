@@ -331,7 +331,7 @@ const TW_FUTURES_TICKERS = TW_STOCK_FUTURES
 export const TW_UNIVERSES: Record<string, { label: string; tickers: string[] }> = {
   ...TW_UNIVERSES_BASE,
   tw_all: {
-    label: `股期標的全掃描（${TW_FUTURES_TICKERS.length} 檔，較慢約 2 分鐘）`,
+    label: `股期標的全掃描（${TW_FUTURES_TICKERS.length} 檔，3-5 分鐘）`,
     tickers: TW_FUTURES_TICKERS,
   },
 };
@@ -527,7 +527,8 @@ export async function discoverPotentialStocks(params: DiscoverParams): Promise<D
   const industryMap = await getTwIndustryMap();
 
   // 用 Promise.all 但並行限制（每次最多 5 個）
-  const concurrency = 5;
+  // 並行限制：小掃描 5、大掃描提到 10（FinMind 短時間內可承受）
+  const concurrency = tickers.length > 50 ? 10 : 5;
   const results: DiscoverRow[] = [];
   for (let i = 0; i < tickers.length; i += concurrency) {
     const batch = tickers.slice(i, i + concurrency);

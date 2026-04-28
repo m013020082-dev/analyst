@@ -273,7 +273,7 @@ const TW_FUTURES_TICKERS = twStockFutures_1.TW_STOCK_FUTURES
 exports.TW_UNIVERSES = {
     ...TW_UNIVERSES_BASE,
     tw_all: {
-        label: `股期標的全掃描（${TW_FUTURES_TICKERS.length} 檔，較慢約 2 分鐘）`,
+        label: `股期標的全掃描（${TW_FUTURES_TICKERS.length} 檔，3-5 分鐘）`,
         tickers: TW_FUTURES_TICKERS,
     },
 };
@@ -418,7 +418,8 @@ async function discoverPotentialStocks(params) {
     // 預抓產業類別 map（FinMind TaiwanStockInfo，24h 快取）
     const industryMap = await getTwIndustryMap();
     // 用 Promise.all 但並行限制（每次最多 5 個）
-    const concurrency = 5;
+    // 並行限制：小掃描 5、大掃描提到 10（FinMind 短時間內可承受）
+    const concurrency = tickers.length > 50 ? 10 : 5;
     const results = [];
     for (let i = 0; i < tickers.length; i += concurrency) {
         const batch = tickers.slice(i, i + concurrency);

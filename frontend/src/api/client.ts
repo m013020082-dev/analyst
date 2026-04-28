@@ -1064,7 +1064,7 @@ export async function discoverPotentialStocks(params: DiscoverParams): Promise<{
     passing: number;
     rows: DiscoverRow[];
     success: boolean;
-  }>('/stocks/discover', params);
+  }>('/stocks/discover', params, { timeout: 900000 }); // 全市場掃描可能需要 5+ 分鐘
   return response.data;
 }
 
