@@ -5,6 +5,7 @@ import {
   generateStockOpinion,
   generateBacktestPlan,
   comparePeers,
+  summarizeNews,
   STOCK_DISCLAIMER,
 } from '../services/stockAnalyzerService';
 import { computeIndicators, parsePriceCSV } from '../services/technicalIndicatorService';
@@ -699,6 +700,86 @@ router.get('/news', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] news error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/news-summary?ticker=2330&limit=15
+// 新聞 + AI 摘要：抓 N 條目標價新聞 → AI 結構化萃取券商共識 + 催化劑 + 風險
+router.get('/news-summary', async (req: Request, res: Response) => {
+  try {
+    const ticker = String(req.query.ticker || '').trim();
+    const limit = Math.min(20, Math.max(5, Number(req.query.limit) || 12));
+    if (!ticker) return res.status(400).json({ error: 'ticker 為必填' });
+
+    const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
+    const isTW = /^\d{4,6}$/.test(cleanTicker);
+    const name = isTW ? TW_NAME_LOOKUP.get(cleanTicker) : undefined;
+
+    // 平行：抓新聞（兩源） + 抓 Yahoo target（補上下文）
+    const newsQuery = isTW
+      ? `${name ? `${name} ` : ''}${cleanTicker} 目標價`
+      : `${cleanTicker.toUpperCase()} stock target price analyst`;
+    const newsLang = isTW ? 'zh-TW' : 'en-US';
+    const newsCountry = isTW ? 'TW' : 'US';
+
+    const [googleResult, cnyesResult, yahooResult] = await Promise.allSettled([
+      searchGoogleNews(newsQuery, { lang: newsLang, country: newsCountry, limit }),
+      isTW ? searchCnyesNews(newsQuery, limit * 3) : Promise.resolve([]),
+      getAnalystTarget(ticker),
+    ]);
+
+    const googleItems = googleResult.status === 'fulfilled' ? googleResult.value : [];
+    let cnyesItems = cnyesResult.status === 'fulfilled' ? cnyesResult.value : [];
+    if (isTW) {
+      cnyesItems = cnyesItems.filter(
+        (it) => (name && it.title.includes(name)) || it.title.includes(cleanTicker)
+      );
+    }
+    // dedup
+    const norm = (t: string) =>
+      t.replace(/[\s\u3000]/g, '').replace(/[，。！？：；、""''「」（）()\[\]【】《》<>—\-…·,.\!\?:;"'\[\]]/g, '').slice(0, 30);
+    const seen = new Set<string>();
+    const articles: typeof googleItems = [];
+    for (const it of [...googleItems, ...cnyesItems]) {
+      const k = norm(it.title);
+      if (seen.has(k) || !it.title) continue;
+      seen.add(k);
+      articles.push(it);
+    }
+    articles.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
+
+    const yahooData = yahooResult.status === 'fulfilled' ? yahooResult.value : null;
+
+    if (articles.length === 0) {
+      return res.json({
+        success: true,
+        ticker: cleanTicker,
+        articles: [],
+        summary: null,
+        yahoo: yahooData,
+      });
+    }
+
+    const summary = await summarizeNews({
+      ticker: cleanTicker,
+      name,
+      current_price: yahooData?.current_price ?? null,
+      yahoo_target_mean: yahooData?.target_mean ?? null,
+      articles: articles.slice(0, limit),
+    });
+
+    res.json({
+      success: true,
+      ticker: cleanTicker,
+      name: name || null,
+      articles: articles.slice(0, limit),
+      summary,
+      yahoo: yahooData,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] news-summary error:', message);
     res.status(500).json({ error: message });
   }
 });

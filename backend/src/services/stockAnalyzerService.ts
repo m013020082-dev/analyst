@@ -44,6 +44,124 @@ const SYSTEM_PROMPT_TC =
 export const STOCK_DISCLAIMER =
   'AI 觀點，使用者自行判斷。資料可能過時，數字請自行查證。';
 
+// 新聞摘要：吃一批新聞標題，AI 摘要出共識目標價 + 催化劑 + 風險
+export interface NewsSummaryInput {
+  ticker: string;
+  name?: string;
+  current_price?: number | null;
+  yahoo_target_mean?: number | null;
+  articles: { title: string; source: string; published_at: string }[];
+}
+
+export interface NewsSummaryResult {
+  one_liner: string;
+  broker_targets: { broker: string; target: number | null; date: string; note?: string }[];
+  consensus: { min: number | null; max: number | null; median: number | null; n: number } | null;
+  catalysts: string[];
+  risks: string[];
+  disclaimer: string;
+}
+
+export async function summarizeNews(req: NewsSummaryInput): Promise<NewsSummaryResult> {
+  if (!req.articles || req.articles.length === 0) {
+    return {
+      one_liner: '無新聞可摘要',
+      broker_targets: [],
+      consensus: null,
+      catalysts: [],
+      risks: [],
+      disclaimer: STOCK_DISCLAIMER,
+    };
+  }
+
+  const articleList = req.articles
+    .slice(0, 20)
+    .map((a, i) => `[${i + 1}] ${a.published_at?.slice(0, 10) || '?'} ${a.source} | ${a.title}`)
+    .join('\n');
+
+  const ctx = [
+    req.name ? `公司：${req.name}（${req.ticker}）` : `代碼：${req.ticker}`,
+    typeof req.current_price === 'number' ? `現價：${req.current_price}` : '',
+    typeof req.yahoo_target_mean === 'number' ? `Yahoo 分析師共識目標價：${req.yahoo_target_mean.toFixed(0)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const prompt = `你是台股研究員。下面是這檔股票最近的新聞標題清單。請從標題裡萃取資訊並輸出結構化摘要。
+
+${ctx}
+
+新聞標題：
+${articleList}
+
+請只輸出以下 JSON：
+{
+  "one_liner": "60 字內：這檔股票最近的關鍵故事 + 市場態度（看多 / 看空 / 分歧）",
+  "broker_targets": [
+    { "broker": "券商或機構名（從標題抽，例 大摩、高盛、Factset、外資、CMoney 散戶等）",
+      "target": 數字（無數字填 null）,
+      "date": "YYYY-MM-DD（從標題或日期欄推估）",
+      "note": "20 字內：上修 / 下修 / 維持 / 散戶估算 等" }
+  ],
+  "consensus": {
+    "min": broker_targets 裡最低的目標價,
+    "max": broker_targets 裡最高的目標價,
+    "median": 中位數,
+    "n": broker_targets 列表的長度
+  },
+  "catalysts": ["80 字內：標題中提到的看多催化劑（題材 / 訂單 / 新產品 / 法說 / 業績）"],
+  "risks": ["80 字內：標題中提到的風險（衰退 / 客戶集中 / 競爭 / 高估值）"]
+}
+
+如果標題裡明確抽不到券商目標價，broker_targets 給 []，consensus 給 null。
+catalysts / risks 各 3-6 項。
+不要捏造標題沒有的資訊。`;
+
+  const raw = await callMiniMax(prompt, 4096);
+  const parsed = extractJson<{
+    one_liner: string;
+    broker_targets: { broker: string; target: number | null; date: string; note?: string }[];
+    consensus: { min: number | null; max: number | null; median: number | null; n: number } | null;
+    catalysts: string[];
+    risks: string[];
+  }>(raw);
+
+  if (!parsed) {
+    console.warn('[summarizeNews] parse failed. raw start:', raw.slice(0, 300));
+    return {
+      one_liner: '解析失敗（AI 回應無有效 JSON）',
+      broker_targets: [],
+      consensus: null,
+      catalysts: [],
+      risks: [],
+      disclaimer: STOCK_DISCLAIMER,
+    };
+  }
+
+  const tc = (s: string) => convertToTraditional(s || '');
+
+  return {
+    one_liner: tc(parsed.one_liner),
+    broker_targets: (parsed.broker_targets || []).map((t) => ({
+      broker: tc(t.broker),
+      target: typeof t.target === 'number' && Number.isFinite(t.target) ? t.target : null,
+      date: tc(t.date || ''),
+      note: t.note ? tc(t.note) : undefined,
+    })),
+    consensus: parsed.consensus
+      ? {
+          min: typeof parsed.consensus.min === 'number' ? parsed.consensus.min : null,
+          max: typeof parsed.consensus.max === 'number' ? parsed.consensus.max : null,
+          median: typeof parsed.consensus.median === 'number' ? parsed.consensus.median : null,
+          n: parsed.consensus.n || 0,
+        }
+      : null,
+    catalysts: (parsed.catalysts || []).map(tc),
+    risks: (parsed.risks || []).map(tc),
+    disclaimer: STOCK_DISCLAIMER,
+  };
+}
+
 async function callMiniMax(prompt: string, maxTokens = 4096): Promise<string> {
   const client = getClient();
   const response = await client.messages.create({
