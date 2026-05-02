@@ -452,6 +452,15 @@ router.get('/universes', (_req, res) => {
     }));
     res.json({ success: true, universes: list });
 });
+// GET /api/stocks/universe-tickers?key=tw_all
+// 取得指定 universe 的 ticker 清單（前端載入按鈕用）
+router.get('/universe-tickers', (req, res) => {
+    const key = String(req.query.key || '');
+    const u = strategyService_1.TW_UNIVERSES[key];
+    if (!u)
+        return res.status(404).json({ error: `universe '${key}' 不存在` });
+    res.json({ success: true, key, label: u.label, tickers: u.tickers });
+});
 // POST /api/stocks/discover
 // 潛力股雷達：給 universe + 篩選條件，掃出符合的潛力股
 router.post('/discover', async (req, res) => {

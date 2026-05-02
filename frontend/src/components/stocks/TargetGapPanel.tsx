@@ -4,16 +4,20 @@ import clsx from 'clsx';
 import {
   fetchTargetGap,
   fetchNewsSummary,
+  fetchUniverseTickers,
   TargetGapRow,
   NewsSummary,
   NewsItem,
 } from '../../api/client';
+import { useWatchlist } from './useWatchlist';
 
-const DEFAULT_TICKERS = '2330 2454 2455 3105 3443 6669 8112 NVDA AAPL META TSLA';
+const DEFAULT_TICKERS = '2330 2454 2317 2308 2382 2412 3711 3037 3034 6669 6533 8016 6515 3661 2882 1216 2207 8112';
 
 export function TargetGapPanel() {
   const [tickersText, setTickersText] = useState(DEFAULT_TICKERS);
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const { items: watchlistItems } = useWatchlist();
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<TargetGapRow[]>([]);
   const [meta, setMeta] = useState<{ count: number; with_data: number } | null>(null);
@@ -32,6 +36,7 @@ export function TargetGapPanel() {
     setMeta(null);
     setSummaries({});
     setExpanded({});
+    setProgress(null);
     try {
       const tickers = tickersText.split(/[\s,，]+/).map((s) => s.trim()).filter(Boolean);
       if (tickers.length === 0) {
@@ -39,14 +44,49 @@ export function TargetGapPanel() {
         setLoading(false);
         return;
       }
-      const r = await fetchTargetGap(tickers);
-      setRows(r.rows);
-      setMeta({ count: r.count, with_data: r.with_data });
+      // 大於 100 檔分批跑（後端上限）
+      const chunkSize = 100;
+      const allRows: TargetGapRow[] = [];
+      let totalCount = 0;
+      let withData = 0;
+      for (let i = 0; i < tickers.length; i += chunkSize) {
+        setProgress({ done: i, total: tickers.length });
+        const chunk = tickers.slice(i, i + chunkSize);
+        const r = await fetchTargetGap(chunk);
+        allRows.push(...r.rows);
+        totalCount += r.count;
+        withData += r.with_data;
+      }
+      // 重新依 gap 排序（後端各批已排，合併後再排一次）
+      allRows.sort((a, b) => (b.gap_pct ?? -9999) - (a.gap_pct ?? -9999));
+      setRows(allRows);
+      setMeta({ count: totalCount, with_data: withData });
     } catch (e) {
       setError(e instanceof Error ? e.message : '掃描失敗');
     } finally {
       setLoading(false);
+      setProgress(null);
     }
+  };
+
+  const loadAllFutures = async () => {
+    try {
+      const tickers = await fetchUniverseTickers('tw_all');
+      setTickersText(tickers.join(' '));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '載入失敗');
+    }
+  };
+
+  const loadWatchlist = () => {
+    const tickers = watchlistItems
+      .map((i) => i.ticker || '')
+      .filter((t) => /^\d{4,6}$/.test(t));
+    if (tickers.length === 0) {
+      setError('自選股是空的或沒有台股代碼');
+      return;
+    }
+    setTickersText(tickers.join(' '));
   };
 
   const toggleExpand = (ticker: string) => {
@@ -91,8 +131,8 @@ export function TargetGapPanel() {
   return (
     <div className="space-y-4">
       <div className="bg-cyan-900/10 border border-cyan-900 rounded-lg p-3 text-xs text-cyan-200">
-        <strong className="font-semibold">🎯 目標價缺口：</strong>
-        透過 Yahoo Finance 抓分析師共識目標價（台股 + 美股皆可），找出與現價缺口最大的標的。
+        <strong className="font-semibold">🎯 目標價缺口（台股）：</strong>
+        透過 Yahoo Finance 抓分析師共識目標價，找出與現價缺口最大的標的。
         <strong className="text-cyan-300">點任一檔可展開新聞 + AI 摘要券商目標價清單。</strong>
         <div className="mt-1 text-[10px] text-cyan-400/80">
           資料源：Yahoo Finance（IBES Estimates）+ Google News + 鉅亨網 + MiniMax 摘要
@@ -119,13 +159,39 @@ export function TargetGapPanel() {
             />
           </div>
 
+          <div className="flex flex-wrap gap-2 text-[11px]">
+            <button
+              onClick={loadAllFutures}
+              disabled={loading}
+              className="px-2 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded text-cyan-300"
+            >
+              📋 載入全部股期 (247)
+            </button>
+            <button
+              onClick={loadWatchlist}
+              disabled={loading}
+              className="px-2 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded text-cyan-300"
+            >
+              ⭐ 用自選股
+            </button>
+            <button
+              onClick={() => setTickersText(DEFAULT_TICKERS)}
+              disabled={loading}
+              className="px-2 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded text-gray-400"
+            >
+              ↺ 重置
+            </button>
+          </div>
+
           <button
             onClick={handleScan}
             disabled={loading}
             className="w-full px-4 py-2 bg-cyan-600 hover:bg-cyan-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-medium rounded flex items-center justify-center gap-2 transition-colors"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Target className="w-4 h-4" />}
-            掃描目標價
+            {loading && progress
+              ? `掃描中 ${progress.done}/${progress.total} ...`
+              : '掃描目標價'}
           </button>
 
           {error && (
@@ -150,7 +216,6 @@ export function TargetGapPanel() {
               <thead className="bg-gray-800 text-gray-400">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Ticker</th>
-                  <th className="px-3 py-2 text-left font-medium">市場</th>
                   <th className="px-3 py-2 text-right font-medium">現價</th>
                   <th className="px-3 py-2 text-right font-medium" title="共識（mean）目標價">共識</th>
                   <th className="px-3 py-2 text-right font-medium">最低 / 最高</th>
@@ -175,11 +240,10 @@ export function TargetGapPanel() {
                       >
                         <td className="px-3 py-2 font-mono text-cyan-300">
                           {r.ticker}
-                          {r.symbol && r.symbol !== r.ticker && (
-                            <span className="text-[9px] text-gray-500 ml-1">{r.symbol}</span>
+                          {r.symbol && r.symbol !== r.ticker && r.market === 'tw' && r.symbol.endsWith('.TWO') && (
+                            <span className="text-[9px] text-gray-500 ml-1">櫃</span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-[11px] text-gray-400 uppercase">{r.market}</td>
                         <td className="px-3 py-2 text-right font-mono">{fmt(r.current_price, 2)}</td>
                         <td className="px-3 py-2 text-right font-mono text-amber-300">{fmt(r.target_mean, 2)}</td>
                         <td className="px-3 py-2 text-right font-mono text-[10px] text-gray-400">
@@ -201,7 +265,7 @@ export function TargetGapPanel() {
                       </tr>
                       {isOpen && (
                         <tr className="bg-gray-950 border-t border-cyan-900/50">
-                          <td colSpan={7} className="p-4">
+                          <td colSpan={6} className="p-4">
                             {sum?.loading && (
                               <div className="flex items-center gap-2 text-cyan-400 text-xs">
                                 <Loader2 className="w-3 h-3 animate-spin" />

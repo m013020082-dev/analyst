@@ -1050,6 +1050,13 @@ export async function runQuickBacktest(params: {
   return response.data;
 }
 
+export async function fetchUniverseTickers(key: string): Promise<string[]> {
+  const r = await api.get<{ success: boolean; tickers: string[] }>(
+    `/stocks/universe-tickers?key=${encodeURIComponent(key)}`
+  );
+  return r.data.tickers;
+}
+
 // ─── 目標價缺口（Yahoo Finance 分析師共識）+ AI 新聞摘要 ───
 export interface TargetGapRow {
   ticker: string;
