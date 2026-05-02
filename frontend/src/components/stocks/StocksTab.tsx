@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity, Calendar, Grid3x3, Home } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity, Calendar, Grid3x3, Home, Target } from 'lucide-react';
 import clsx from 'clsx';
 import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
 import { useStocksKeyboard } from './useStocksKeyboard';
@@ -18,6 +18,7 @@ import { MacroPanel } from './MacroPanel';
 import { EarningsPanel } from './EarningsPanel';
 import { SectorHeatmapPanel } from './SectorHeatmapPanel';
 import { HomePanel } from './HomePanel';
+import { TargetGapPanel } from './TargetGapPanel';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 import { StocksDashboard } from './StocksDashboard';
 
@@ -70,6 +71,7 @@ const HOME_TAB: TabDef = { id: 'home', label: '首頁', icon: Home, color: 'bg-g
 const BASIC_TABS: TabDef[] = [
   // 發現
   { id: 'discover', label: '潛力股雷達', icon: Radar, color: 'bg-pink-700', group: '發現' },
+  { id: 'targetgap', label: '目標價缺口', icon: Target, color: 'bg-cyan-700', group: '發現' },
   { id: 'momentum', label: '動能排行', icon: Flame, color: 'bg-orange-700', group: '發現' },
   { id: 'heatmap', label: '產業熱力圖', icon: Grid3x3, color: 'bg-teal-700', group: '發現' },
   { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700', group: '發現' },
@@ -404,6 +406,7 @@ export function StocksTab() {
           )}
           {subTab === 'momentum' && <MomentumPanel />}
           {subTab === 'discover' && <DiscoverPanel />}
+          {subTab === 'targetgap' && <TargetGapPanel />}
           {subTab === 'macro' && <MacroPanel />}
           {subTab === 'earnings' && <EarningsPanel />}
           {subTab === 'heatmap' && <SectorHeatmapPanel />}

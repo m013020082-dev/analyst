@@ -1050,6 +1050,88 @@ export async function runQuickBacktest(params: {
   return response.data;
 }
 
+// ─── 目標價缺口（Yahoo Finance 分析師共識）+ AI 新聞摘要 ───
+export interface TargetGapRow {
+  ticker: string;
+  symbol: string | null;
+  market: 'tw' | 'us';
+  current_price: number | null;
+  target_low: number | null;
+  target_mean: number | null;
+  target_high: number | null;
+  target_median: number | null;
+  analyst_count: number | null;
+  gap_pct: number | null;
+  has_data: boolean;
+}
+
+export async function fetchTargetGap(tickers: string[]): Promise<{
+  count: number;
+  with_data: number;
+  rows: TargetGapRow[];
+}> {
+  const r = await api.post<{
+    success: boolean;
+    count: number;
+    with_data: number;
+    rows: TargetGapRow[];
+  }>('/stocks/target-gap', { tickers }, { timeout: 60000 });
+  return r.data;
+}
+
+export interface NewsItem {
+  title: string;
+  link: string;
+  source: string;
+  published_at: string;
+  snippet?: string;
+}
+
+export interface NewsSummary {
+  one_liner: string;
+  broker_targets: { broker: string; target: number | null; date: string; note?: string }[];
+  consensus: { min: number | null; max: number | null; median: number | null; n: number } | null;
+  catalysts: string[];
+  risks: string[];
+  disclaimer: string;
+}
+
+export async function fetchNewsSummary(ticker: string, limit = 12): Promise<{
+  ticker: string;
+  name: string | null;
+  articles: NewsItem[];
+  summary: NewsSummary | null;
+  yahoo: TargetGapRow | null;
+}> {
+  const r = await api.get<{
+    success: boolean;
+    ticker: string;
+    name: string | null;
+    articles: NewsItem[];
+    summary: NewsSummary | null;
+    yahoo: TargetGapRow | null;
+  }>(`/stocks/news-summary?ticker=${encodeURIComponent(ticker)}&limit=${limit}`, { timeout: 120000 });
+  return r.data;
+}
+
+export async function fetchNews(ticker: string, limit = 15): Promise<{
+  ticker: string;
+  query: string;
+  count: number;
+  items: NewsItem[];
+  sources: { name: string; ok: boolean; count: number }[];
+}> {
+  const r = await api.get<{
+    success: boolean;
+    ticker: string;
+    query: string;
+    count: number;
+    items: NewsItem[];
+    sources: { name: string; ok: boolean; count: number }[];
+  }>(`/stocks/news?ticker=${encodeURIComponent(ticker)}&limit=${limit}`);
+  return r.data;
+}
+
 export async function discoverPotentialStocks(params: DiscoverParams): Promise<{
   universe: string;
   mode: string;
