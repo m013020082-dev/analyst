@@ -1075,6 +1075,7 @@ export interface ComprehensiveRow {
   reasons: string[];
   ptt_mentions?: number;
   ptt_push_sum?: number;
+  threads_mentions?: number;
   analyst_weighted?: number;
   analyst_target_consensus?: number | null;
 }

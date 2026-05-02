@@ -23,6 +23,8 @@ import { getTranscript } from '../services/youtubeTranscriptService';
 import { getAnalystInsights, getCachedInsights } from '../services/analystInsightsService';
 import { fetchPttSentiment } from '../services/pttSentimentService';
 import { fetchThreadsSentiment } from '../services/threadsStockScraper';
+import * as fs from 'fs/promises';
+import * as path from 'path';
 import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 import {
   computeMomentum,
@@ -35,6 +37,75 @@ import { getUpcomingEvents, getSectorHeatmap, runQuickBacktest } from '../servic
 import { normalizeBinanceSymbol, isCryptoTicker, fetchBinanceKlines } from '../services/cryptoService';
 
 const router = Router();
+
+// GET /api/stocks/system-health
+// 檢查所有資料源是否可用
+router.get('/system-health', async (_req: Request, res: Response) => {
+  const checks: { name: string; ok: boolean; ms: number; note?: string }[] = [];
+
+  const probe = async (name: string, fn: () => Promise<unknown>): Promise<void> => {
+    const start = Date.now();
+    try {
+      await fn();
+      checks.push({ name, ok: true, ms: Date.now() - start });
+    } catch (e) {
+      checks.push({ name, ok: false, ms: Date.now() - start, note: e instanceof Error ? e.message.slice(0, 80) : 'err' });
+    }
+  };
+
+  await Promise.all([
+    probe('FinMind (TW prices)', async () => {
+      const { fetchTaiwanStockPrice } = await import('../services/finmindService');
+      await fetchTaiwanStockPrice('2330', 5);
+    }),
+    probe('FMP (US fundamentals)', async () => {
+      const { fmpQuote } = await import('../services/fmpService');
+      await fmpQuote('AAPL');
+    }),
+    probe('Yahoo Finance (analyst targets)', async () => {
+      const { getAnalystTarget } = await import('../services/yahooFinanceService');
+      await getAnalystTarget('AAPL');
+    }),
+    probe('Google News RSS', async () => {
+      const { searchGoogleNews } = await import('../services/googleNewsService');
+      await searchGoogleNews('台股', { limit: 3 });
+    }),
+    probe('Cnyes News', async () => {
+      const { searchCnyesNews } = await import('../services/cnyesNewsService');
+      await searchCnyesNews('台積電', 3);
+    }),
+    probe('YouTube Data API', async () => {
+      const { searchYoutube } = await import('../services/youtubeService');
+      await searchYoutube('台股', { maxResults: 1 });
+    }),
+    probe('PTT 股票板', async () => {
+      const r = await fetch('https://www.ptt.cc/bbs/Stock/index.html', {
+        headers: { 'User-Agent': 'Mozilla/5.0', Cookie: 'over18=1' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    }),
+    probe('MiniMax (AI)', async () => {
+      if (!process.env.MINIMAX_API_KEY) throw new Error('未設定 MINIMAX_API_KEY');
+    }),
+    probe('Groq Whisper (key)', async () => {
+      if (!process.env.GROQ_API_KEY) throw new Error('未設定 GROQ_API_KEY');
+    }),
+    probe('Threads cookies', async () => {
+      if (!process.env.THREADS_SESSIONID) throw new Error('未設定 THREADS_SESSIONID');
+    }),
+  ]);
+
+  const okCount = checks.filter((c) => c.ok).length;
+  res.json({
+    success: true,
+    status: okCount === checks.length ? 'healthy' : okCount >= checks.length - 2 ? 'degraded' : 'unhealthy',
+    healthy: okCount,
+    total: checks.length,
+    checks,
+    generatedAt: new Date().toISOString(),
+  });
+});
 
 // GET /api/stocks/disclaimer
 router.get('/disclaimer', (_req: Request, res: Response) => {
@@ -734,8 +805,19 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
     }
     const cleaned = tickers.map((t: unknown) => String(t || '').trim()).filter(Boolean);
 
-    // 平行：discover（動能 + 爆發力 + 月營收 + RSI）+ target-gap（Yahoo 共識）+ 輿情快取
-    const [discoverRows, targetData, pttSnap, analystSnap] = await Promise.all([
+    // 讀 Threads cache（避免 comprehensive 觸發長時間 Playwright 抓取）
+    const readThreadsCache = async (): Promise<Map<string, { mentions: number; engagementSum: number }>> => {
+      try {
+        const raw = await fs.readFile(path.join(process.cwd(), 'cache', 'threads_sentiment.json'), 'utf8');
+        const j = JSON.parse(raw) as { hotTickers: { ticker: string; mentions: number; engagementSum: number }[] };
+        return new Map(j.hotTickers.map((t) => [t.ticker, t]));
+      } catch {
+        return new Map();
+      }
+    };
+
+    // 平行：discover + target-gap + 輿情快取
+    const [discoverRows, targetData, pttSnap, analystSnap, threadsMap] = await Promise.all([
       discoverPotentialStocks({
         tickers: cleaned,
         mode: 'dual',
@@ -745,9 +827,9 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
         min_price_6m: -1000,
       }),
       Promise.all(cleaned.map((t) => getAnalystTarget(t).catch(() => null))),
-      // 輿情：只用 cache，不主動觸發抓取（避免 comprehensive 變慢）
       fetchPttSentiment(3, false).catch(() => null),
       getCachedInsights().catch(() => null),
+      readThreadsCache(),
     ]);
     const pttMap = new Map((pttSnap?.hotTickers || []).map((t) => [t.ticker, t]));
     const analystMap = new Map((analystSnap?.top_picks || []).map((p) => [p.ticker, p]));
@@ -790,6 +872,7 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
       // 輿情
       ptt_mentions?: number;
       ptt_push_sum?: number;
+      threads_mentions?: number;
       analyst_weighted?: number;     // YouTube 分析師加權討論度
       analyst_target_consensus?: number | null;
     }
@@ -877,8 +960,10 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
 
       const ptt = pttMap.get(d.ticker);
       const analystP = analystMap.get(d.ticker);
+      const threads = threadsMap.get(d.ticker);
       if (ptt && ptt.mentions > 0) reasons.push(`PTT 提及 ${ptt.mentions} 次（推噓 ${ptt.pushSum >= 0 ? '+' : ''}${ptt.pushSum}）`);
       if (analystP && analystP.weighted_mentions > 0) reasons.push(`YouTube 分析師討論 ${analystP.raw_mentions} 次（加權 ${analystP.weighted_mentions.toFixed(1)}）`);
+      if (threads && threads.mentions > 0) reasons.push(`Threads 提及 ${threads.mentions} 次`);
 
       return {
         ticker: d.ticker,
@@ -904,6 +989,7 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
         reasons,
         ptt_mentions: ptt?.mentions || 0,
         ptt_push_sum: ptt?.pushSum || 0,
+        threads_mentions: threads?.mentions || 0,
         analyst_weighted: analystP?.weighted_mentions || 0,
         analyst_target_consensus: analystP?.target_consensus ?? null,
       };

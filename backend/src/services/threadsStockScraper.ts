@@ -104,18 +104,38 @@ async function searchOne(context: BrowserContext, query: string, maxScroll = 3):
         if (t.length > content.length && t.length < 5000) content = t;
       }
 
-      // 找 like / 留言數
+      // 找 like / 留言數（多策略：aria-label / svg 旁數字 / text）
       let likeCount: number | undefined;
-      const buttons = el.querySelectorAll('div[role="button"], button');
-      for (const b of Array.from(buttons)) {
-        const t = b.textContent?.trim() || '';
-        const m = t.match(/^(\d+(?:\.\d+)?[kKM萬]?)$/);
-        if (m && !likeCount) {
-          let n = parseFloat(m[1]);
-          if (m[1].includes('k') || m[1].includes('K')) n *= 1000;
-          else if (m[1].includes('M')) n *= 1000000;
-          else if (m[1].includes('萬')) n *= 10000;
-          likeCount = Math.round(n);
+      // Strategy 1: 找 svg 旁邊的數字 span
+      const svgs = el.querySelectorAll('svg');
+      for (const svg of Array.from(svgs)) {
+        const parent = svg.parentElement?.parentElement;
+        if (!parent) continue;
+        const labels = parent.querySelectorAll('span[dir="auto"], span:not([dir])');
+        for (const l of Array.from(labels)) {
+          const t = (l.textContent || '').trim();
+          const m = t.match(/^(\d+(?:[.,]\d+)?)([kKM萬]?)$/);
+          if (m && !likeCount) {
+            let n = parseFloat(m[1].replace(',', ''));
+            const u = m[2];
+            if (u === 'k' || u === 'K') n *= 1000;
+            else if (u === 'M') n *= 1000000;
+            else if (u === '萬') n *= 10000;
+            if (n >= 1 && n < 10_000_000) likeCount = Math.round(n);
+          }
+        }
+        if (likeCount) break;
+      }
+      // Strategy 2: aria-label / title
+      if (!likeCount) {
+        const ariaButtons = el.querySelectorAll('[aria-label]');
+        for (const b of Array.from(ariaButtons)) {
+          const a = b.getAttribute('aria-label') || '';
+          const m = a.match(/(\d+(?:[.,]\d+)?)\s*(?:like|讚|喜歡)/i);
+          if (m) {
+            likeCount = Math.round(parseFloat(m[1].replace(',', '')));
+            break;
+          }
         }
       }
 

@@ -243,6 +243,13 @@ export function TargetGapPanel() {
             )}
           </td>
           <td className="px-2 py-2 text-right font-mono text-[11px]">
+            {r.threads_mentions && r.threads_mentions > 0 ? (
+              <span className="text-purple-300">{r.threads_mentions}</span>
+            ) : (
+              <span className="text-gray-600">—</span>
+            )}
+          </td>
+          <td className="px-2 py-2 text-right font-mono text-[11px]">
             {r.analyst_weighted && r.analyst_weighted > 0 ? (
               <span className="text-red-300">{r.analyst_weighted.toFixed(1)}</span>
             ) : (
@@ -252,7 +259,7 @@ export function TargetGapPanel() {
         </tr>
         {isOpen && (
           <tr className="bg-gray-950 border-t border-cyan-900/50">
-            <td colSpan={13} className="p-4">
+            <td colSpan={14} className="p-4">
               {r.reasons.length > 0 && (
                 <div className="mb-3 px-3 py-2 bg-cyan-900/15 border border-cyan-900 rounded">
                   <div className="text-[11px] text-cyan-300 font-semibold mb-1.5">📌 為什麼是「{v.text}」</div>
@@ -470,13 +477,14 @@ export function TargetGapPanel() {
                   <th className="px-2 py-2 text-right font-medium" title="3M 報酬">3M</th>
                   <th className="px-2 py-2 text-right font-medium">RSI</th>
                   <th className="px-2 py-2 text-right font-medium" title="PTT 股票板提及次數">📋 PTT</th>
+                  <th className="px-2 py-2 text-right font-medium" title="Threads 提及次數">@ TH</th>
                   <th className="px-2 py-2 text-right font-medium" title="YouTube 分析師加權討論度">📺 YT</th>
                 </tr>
               </thead>
               <tbody>
                 {groupByIndustry && groupedRows && groupedRows.flatMap((g) => [
                   <tr key={`group-${g.industry}`} className="bg-gray-800/70 border-t-2 border-cyan-900/50">
-                    <td colSpan={13} className="px-3 py-1.5 text-[11px]">
+                    <td colSpan={14} className="px-3 py-1.5 text-[11px]">
                       <span className="text-cyan-300 font-semibold">▸ {g.industry}</span>
                       <span className="ml-2 text-gray-500">{g.items.length} 檔</span>
                       <span className="ml-2 text-emerald-400">🟢 {g.bullishCount}</span>
@@ -551,7 +559,7 @@ export function TargetGapPanel() {
                       </tr>
                       {isOpen && (
                         <tr className="bg-gray-950 border-t border-cyan-900/50">
-                          <td colSpan={13} className="p-4">
+                          <td colSpan={14} className="p-4">
                             {r.reasons.length > 0 && (
                               <div className="mb-3 px-3 py-2 bg-cyan-900/15 border border-cyan-900 rounded">
                                 <div className="text-[11px] text-cyan-300 font-semibold mb-1.5">📌 為什麼是「{v.text}」</div>
