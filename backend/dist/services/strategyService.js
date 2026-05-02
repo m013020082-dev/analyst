@@ -418,8 +418,8 @@ async function discoverPotentialStocks(params) {
     // 預抓產業類別 map（FinMind TaiwanStockInfo，24h 快取）
     const industryMap = await getTwIndustryMap();
     // 用 Promise.all 但並行限制（每次最多 5 個）
-    // 並行限制：小掃描 5、大掃描提到 10（FinMind 短時間內可承受）
-    const concurrency = tickers.length > 50 ? 10 : 5;
+    // 並行限制：拉到 20（FinMind / FMP 平均都可承受 20+；快取會讓後續呼叫趨近本地 IO）
+    const concurrency = tickers.length > 100 ? 20 : tickers.length > 30 ? 15 : 10;
     const results = [];
     for (let i = 0; i < tickers.length; i += concurrency) {
         const batch = tickers.slice(i, i + concurrency);

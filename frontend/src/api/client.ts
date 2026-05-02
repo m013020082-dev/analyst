@@ -1119,7 +1119,13 @@ export interface AnalystInsights {
     stance_buy: number;
     stance_sell: number;
     one_liner: string;
+    ptt_mentions?: number;
+    ptt_push_sum?: number;
   }[];
+  ptt_meta?: {
+    article_count: number;
+    generated_at: string;
+  };
   videos: {
     videoId: string;
     title: string;

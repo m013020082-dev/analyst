@@ -74,7 +74,6 @@ const BASIC_TABS: TabDef[] = [
   { id: 'discover', label: '潛力股雷達', icon: Radar, color: 'bg-pink-700', group: '發現' },
   { id: 'targetgap', label: '綜合評估', icon: Target, color: 'bg-cyan-700', group: '發現' },
   { id: 'analyst', label: '分析師風向', icon: Youtube, color: 'bg-red-700', group: '發現' },
-  { id: 'momentum', label: '動能排行', icon: Flame, color: 'bg-orange-700', group: '發現' },
   { id: 'heatmap', label: '產業熱力圖', icon: Grid3x3, color: 'bg-teal-700', group: '發現' },
   { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700', group: '發現' },
   { id: 'screener', label: '研究候選名單', icon: Filter, color: 'bg-emerald-700', group: '發現' },

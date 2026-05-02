@@ -159,6 +159,8 @@ export function AnalystInsightsPanel() {
                     <th className="px-3 py-2 text-center">態度</th>
                     <th className="px-3 py-2 text-right" title="影片中提到的目標價平均">目標價</th>
                     <th className="px-3 py-2 text-left">範圍</th>
+                    <th className="px-3 py-2 text-center" title="PTT 股票板提及次數">PTT</th>
+                    <th className="px-3 py-2 text-right" title="推 - 噓 票數總和">推噓</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -186,6 +188,22 @@ export function AnalystInsightsPanel() {
                         <td className="px-3 py-2 font-mono text-[10px] text-gray-500">
                           {p.target_prices.length > 0
                             ? `${Math.min(...p.target_prices).toFixed(0)} ~ ${Math.max(...p.target_prices).toFixed(0)}`
+                            : '—'}
+                        </td>
+                        <td className="px-3 py-2 text-center font-mono text-[11px]">
+                          {p.ptt_mentions && p.ptt_mentions > 0 ? (
+                            <span className="text-orange-300">📋 {p.ptt_mentions}</span>
+                          ) : (
+                            <span className="text-gray-600">—</span>
+                          )}
+                        </td>
+                        <td className={clsx('px-3 py-2 text-right font-mono text-[11px]',
+                          (p.ptt_push_sum ?? 0) > 50 ? 'text-emerald-300 font-bold' :
+                          (p.ptt_push_sum ?? 0) > 0 ? 'text-emerald-400' :
+                          (p.ptt_push_sum ?? 0) < 0 ? 'text-rose-400' : 'text-gray-500'
+                        )}>
+                          {p.ptt_push_sum !== undefined && p.ptt_push_sum !== 0
+                            ? (p.ptt_push_sum >= 0 ? '+' : '') + p.ptt_push_sum
                             : '—'}
                         </td>
                       </tr>
