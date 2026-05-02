@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Target, Loader2, Newspaper, Sparkles, ExternalLink, Users } from 'lucide-react';
 import clsx from 'clsx';
 import {
@@ -228,9 +228,8 @@ export function TargetGapPanel() {
                   const isOpen = expanded[r.ticker];
                   const sum = summaries[r.ticker];
                   return (
-                    <>
+                    <Fragment key={r.ticker}>
                       <tr
-                        key={r.ticker}
                         onClick={() => toggleExpand(r.ticker)}
                         className={clsx(
                           'border-t border-gray-800 text-gray-300 hover:bg-gray-800/50 cursor-pointer transition-colors',
@@ -375,7 +374,7 @@ export function TargetGapPanel() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   );
                 })}
               </tbody>
