@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -129,7 +162,38 @@ async function main() {
         console.log(`Server running on http://localhost:${PORT}`);
         console.log(`API available at http://localhost:${PORT}/api`);
         console.log(`Health check: http://localhost:${PORT}/api/health`);
+        // 啟動後背景刷新股票輿情/分析師資料（不阻塞啟動）
+        setTimeout(() => startStockBackgroundRefresh().catch((e) => console.warn('[bg] init err:', e)), 5000);
     });
+}
+// 背景刷新：PTT 每 1h、Threads 每 6h、analyst-insights 每 6h
+async function startStockBackgroundRefresh() {
+    const { fetchPttSentiment } = await Promise.resolve().then(() => __importStar(require('./services/pttSentimentService')));
+    const { getAnalystInsights } = await Promise.resolve().then(() => __importStar(require('./services/analystInsightsService')));
+    const refreshPtt = async () => {
+        try {
+            await fetchPttSentiment(5, true);
+            console.log('[bg] PTT refreshed');
+        }
+        catch (e) {
+            console.warn('[bg] PTT fail:', e instanceof Error ? e.message : e);
+        }
+    };
+    const refreshInsights = async () => {
+        try {
+            await getAnalystInsights(true);
+            console.log('[bg] insights refreshed');
+        }
+        catch (e) {
+            console.warn('[bg] insights fail:', e instanceof Error ? e.message : e);
+        }
+    };
+    // 啟動立即跑一次（PTT 快、insights 慢）
+    refreshPtt();
+    setTimeout(() => refreshInsights(), 30000);
+    // 排程
+    setInterval(refreshPtt, 60 * 60 * 1000); // 1h
+    setInterval(refreshInsights, 6 * 60 * 60 * 1000); // 6h
 }
 // Bug #11：優雅關閉 — 清除 AutoPublish interval
 process.on('SIGTERM', () => {

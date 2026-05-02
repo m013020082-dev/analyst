@@ -184,7 +184,12 @@ export function TargetGapPanel() {
             isOpen && '!bg-cyan-950/40'
           )}
         >
-          <td className="px-2 py-2 font-mono text-cyan-300">{r.ticker}</td>
+          <td className={clsx('px-2 py-2 font-mono text-cyan-300 sticky left-0 z-10',
+            r.verdict === 'no_data' ? 'bg-gray-900' :
+            r.verdict === 'strong_sell' ? 'bg-rose-950/95' :
+            r.verdict === 'strong_buy' ? 'bg-emerald-950/95' :
+            isOpen ? 'bg-cyan-950/95' : 'bg-gray-900'
+          )}>{r.ticker}</td>
           <td className="px-2 py-2 text-gray-200">{r.name || '—'}</td>
           <td className="px-2 py-2 text-center">
             <span className={clsx('inline-block px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap', v.color)}>
@@ -465,7 +470,7 @@ export function TargetGapPanel() {
             <table className="w-full text-xs">
               <thead className="bg-gray-800 text-gray-400">
                 <tr>
-                  <th className="px-2 py-2 text-left font-medium">Ticker</th>
+                  <th className="px-2 py-2 text-left font-medium sticky left-0 bg-gray-800 z-10">Ticker</th>
                   <th className="px-2 py-2 text-left font-medium">名稱</th>
                   <th className="px-2 py-2 text-center font-medium">評等</th>
                   <th className="px-2 py-2 text-right font-medium" title="-100 ~ +100">綜分</th>

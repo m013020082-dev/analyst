@@ -144,7 +144,38 @@ async function main() {
     console.log(`Server running on http://localhost:${PORT}`);
     console.log(`API available at http://localhost:${PORT}/api`);
     console.log(`Health check: http://localhost:${PORT}/api/health`);
+    // 啟動後背景刷新股票輿情/分析師資料（不阻塞啟動）
+    setTimeout(() => startStockBackgroundRefresh().catch((e) => console.warn('[bg] init err:', e)), 5000);
   });
+}
+
+// 背景刷新：PTT 每 1h、Threads 每 6h、analyst-insights 每 6h
+async function startStockBackgroundRefresh(): Promise<void> {
+  const { fetchPttSentiment } = await import('./services/pttSentimentService');
+  const { getAnalystInsights } = await import('./services/analystInsightsService');
+
+  const refreshPtt = async () => {
+    try {
+      await fetchPttSentiment(5, true);
+      console.log('[bg] PTT refreshed');
+    } catch (e) {
+      console.warn('[bg] PTT fail:', e instanceof Error ? e.message : e);
+    }
+  };
+  const refreshInsights = async () => {
+    try {
+      await getAnalystInsights(true);
+      console.log('[bg] insights refreshed');
+    } catch (e) {
+      console.warn('[bg] insights fail:', e instanceof Error ? e.message : e);
+    }
+  };
+  // 啟動立即跑一次（PTT 快、insights 慢）
+  refreshPtt();
+  setTimeout(() => refreshInsights(), 30_000);
+  // 排程
+  setInterval(refreshPtt, 60 * 60 * 1000);     // 1h
+  setInterval(refreshInsights, 6 * 60 * 60 * 1000); // 6h
 }
 
 // Bug #11：優雅關閉 — 清除 AutoPublish interval
