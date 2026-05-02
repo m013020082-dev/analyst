@@ -18,6 +18,7 @@ import { getUSStockSummary, fmpHistoricalPrice } from '../services/fmpService';
 import { getAnalystTarget } from '../services/yahooFinanceService';
 import { searchGoogleNews } from '../services/googleNewsService';
 import { searchCnyesNews } from '../services/cnyesNewsService';
+import { searchYoutube } from '../services/youtubeService';
 import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 import {
   computeMomentum,
@@ -900,6 +901,33 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] comprehensive error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/youtube?ticker=2330&limit=20&days=90
+// 找熱門 YouTube 台股分析師影片（依 viewCount 排序）
+router.get('/youtube', async (req: Request, res: Response) => {
+  try {
+    const ticker = String(req.query.ticker || '').trim();
+    const limit = Math.min(50, Math.max(5, Number(req.query.limit) || 20));
+    const days = Math.min(365, Math.max(7, Number(req.query.days) || 90));
+    const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
+    const isTW = /^\d{4,6}$/.test(cleanTicker);
+
+    let query: string;
+    if (ticker) {
+      const name = isTW ? TW_NAME_LOOKUP.get(cleanTicker) : null;
+      query = isTW ? `${name ? `${name} ` : ''}${cleanTicker} 目標價` : `${cleanTicker.toUpperCase()} stock target price`;
+    } else {
+      query = String(req.query.q || '台股 目標價');
+    }
+
+    const videos = await searchYoutube(query, { maxResults: limit, daysBack: days });
+    res.json({ success: true, query, count: videos.length, videos });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] youtube error:', message);
     res.status(500).json({ error: message });
   }
 });
