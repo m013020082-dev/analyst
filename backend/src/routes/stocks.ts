@@ -22,6 +22,7 @@ import { searchYoutube } from '../services/youtubeService';
 import { getTranscript } from '../services/youtubeTranscriptService';
 import { getAnalystInsights, getCachedInsights } from '../services/analystInsightsService';
 import { fetchPttSentiment } from '../services/pttSentimentService';
+import { fetchThreadsSentiment } from '../services/threadsStockScraper';
 import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 import {
   computeMomentum,
@@ -945,6 +946,19 @@ router.get('/analyst-insights', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] insights error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/threads-sentiment?refresh=0
+router.get('/threads-sentiment', async (req: Request, res: Response) => {
+  try {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const data = await fetchThreadsSentiment(force);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] threads error:', message);
     res.status(500).json({ error: message });
   }
 });

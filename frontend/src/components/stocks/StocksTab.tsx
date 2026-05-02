@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity, Calendar, Grid3x3, Home, Target, Youtube, MessageSquare } from 'lucide-react';
+import { TrendingUp, Filter, Brain, LineChart, BarChart3, Sparkles, Star, RotateCcw, Keyboard, Flame, GitCompareArrows, Radar, Activity, Calendar, Grid3x3, Home, Target, Youtube, MessageSquare, AtSign } from 'lucide-react';
 import clsx from 'clsx';
 import { parseStocksHash, writeStocksHash, StockSubtab } from './stocksUrlState';
 import { useStocksKeyboard } from './useStocksKeyboard';
@@ -21,6 +21,7 @@ import { HomePanel } from './HomePanel';
 import { TargetGapPanel } from './TargetGapPanel';
 import { AnalystInsightsPanel } from './AnalystInsightsPanel';
 import { PttSentimentPanel } from './PttSentimentPanel';
+import { ThreadsSentimentPanel } from './ThreadsSentimentPanel';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 import { StocksDashboard } from './StocksDashboard';
 
@@ -76,6 +77,7 @@ const BASIC_TABS: TabDef[] = [
   { id: 'targetgap', label: '綜合評估', icon: Target, color: 'bg-cyan-700', group: '發現' },
   { id: 'analyst', label: '分析師風向', icon: Youtube, color: 'bg-red-700', group: '發現' },
   { id: 'ptt', label: 'PTT 輿情', icon: MessageSquare, color: 'bg-orange-700', group: '發現' },
+  { id: 'threads', label: 'Threads 輿情', icon: AtSign, color: 'bg-purple-700', group: '發現' },
   { id: 'heatmap', label: '產業熱力圖', icon: Grid3x3, color: 'bg-teal-700', group: '發現' },
   { id: 'industry', label: '產業趨勢', icon: TrendingUp, color: 'bg-indigo-700', group: '發現' },
   { id: 'screener', label: '研究候選名單', icon: Filter, color: 'bg-emerald-700', group: '發現' },
@@ -412,6 +414,7 @@ export function StocksTab() {
           {subTab === 'targetgap' && <TargetGapPanel />}
           {subTab === 'analyst' && <AnalystInsightsPanel />}
           {subTab === 'ptt' && <PttSentimentPanel />}
+          {subTab === 'threads' && <ThreadsSentimentPanel />}
           {subTab === 'macro' && <MacroPanel />}
           {subTab === 'earnings' && <EarningsPanel />}
           {subTab === 'heatmap' && <SectorHeatmapPanel />}

@@ -12,6 +12,7 @@ const youtubeService_1 = require("../services/youtubeService");
 const youtubeTranscriptService_1 = require("../services/youtubeTranscriptService");
 const analystInsightsService_1 = require("../services/analystInsightsService");
 const pttSentimentService_1 = require("../services/pttSentimentService");
+const threadsStockScraper_1 = require("../services/threadsStockScraper");
 const twStockFutures_1 = require("../data/twStockFutures");
 const strategyService_1 = require("../services/strategyService");
 const macroService_1 = require("../services/macroService");
@@ -862,6 +863,19 @@ router.get('/analyst-insights', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] insights error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/threads-sentiment?refresh=0
+router.get('/threads-sentiment', async (req, res) => {
+    try {
+        const force = req.query.refresh === '1' || req.query.refresh === 'true';
+        const data = await (0, threadsStockScraper_1.fetchThreadsSentiment)(force);
+        res.json({ success: true, ...data });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] threads error:', message);
         res.status(500).json({ error: message });
     }
 });

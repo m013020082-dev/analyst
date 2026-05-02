@@ -1153,6 +1153,30 @@ export async function fetchCachedAnalystInsights(): Promise<{ has_cache: boolean
   return { has_cache: r.data.has_cache, data: r.data.data };
 }
 
+// ─── Threads 台股輿情 ───
+export interface ThreadsPost {
+  username: string;
+  content: string;
+  postUrl: string;
+  likeCount?: number;
+  publishedAt?: string;
+  tickers: string[];
+}
+export interface ThreadsSentiment {
+  generatedAt: string;
+  query: string;
+  postCount: number;
+  hotTickers: { ticker: string; mentions: number; engagementSum: number; samples: string[] }[];
+  posts: ThreadsPost[];
+}
+export async function fetchThreadsSentiment(refresh = false): Promise<ThreadsSentiment> {
+  const r = await api.get<{ success: boolean } & ThreadsSentiment>(
+    `/stocks/threads-sentiment${refresh ? '?refresh=1' : ''}`,
+    { timeout: 180000 }
+  );
+  return r.data;
+}
+
 // ─── PTT 股票板輿情 ───
 export interface PttArticle {
   title: string;
