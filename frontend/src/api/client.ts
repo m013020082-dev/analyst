@@ -1050,6 +1050,53 @@ export async function runQuickBacktest(params: {
   return response.data;
 }
 
+// ─── 綜合評估（合併所有訊號 → 單一評分 + 結論）───
+export interface ComprehensiveRow {
+  ticker: string;
+  name: string | null;
+  industry: string | null;
+  market: 'tw' | 'us' | 'unknown';
+  current_price: number | null;
+  return_3m: number | null;
+  return_6m: number | null;
+  revenue_yoy_3m: number | null;
+  positive_yoy_streak: number;
+  rsi_14: number | null;
+  momentum_score: number | null;
+  forecast_pct: number | null;
+  forecast_confidence: 'low' | 'medium' | 'high' | null;
+  target_mean: number | null;
+  target_low: number | null;
+  target_high: number | null;
+  analyst_count: number | null;
+  gap_pct: number | null;
+  composite: number;
+  verdict: 'strong_buy' | 'buy' | 'neutral' | 'sell' | 'strong_sell' | 'no_data';
+  reasons: string[];
+}
+
+export async function fetchComprehensive(tickers: string[]): Promise<{
+  count: number;
+  strong_buy: number;
+  buy: number;
+  neutral: number;
+  sell: number;
+  strong_sell: number;
+  rows: ComprehensiveRow[];
+}> {
+  const r = await api.post<{
+    success: boolean;
+    count: number;
+    strong_buy: number;
+    buy: number;
+    neutral: number;
+    sell: number;
+    strong_sell: number;
+    rows: ComprehensiveRow[];
+  }>('/stocks/comprehensive', { tickers }, { timeout: 600000 });
+  return r.data;
+}
+
 export async function fetchUniverseTickers(key: string): Promise<string[]> {
   const r = await api.get<{ success: boolean; tickers: string[] }>(
     `/stocks/universe-tickers?key=${encodeURIComponent(key)}`

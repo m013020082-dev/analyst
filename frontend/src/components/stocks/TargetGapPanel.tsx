@@ -1,26 +1,42 @@
 import { Fragment, useState } from 'react';
-import { Target, Loader2, Newspaper, Sparkles, ExternalLink, Users } from 'lucide-react';
+import { Target, Loader2, Newspaper, Sparkles, ExternalLink, TrendingUp, TrendingDown } from 'lucide-react';
 import clsx from 'clsx';
 import {
-  fetchTargetGap,
+  fetchComprehensive,
   fetchNewsSummary,
   fetchUniverseTickers,
-  TargetGapRow,
+  ComprehensiveRow,
   NewsSummary,
   NewsItem,
 } from '../../api/client';
 import { useWatchlist } from './useWatchlist';
 
-const DEFAULT_TICKERS = '2330 2454 2317 2308 2382 2412 3711 3037 3034 6669 6533 8016 6515 3661 2882 1216 2207 8112';
+// 預設：使用者實際倉位 + 幾檔權值
+const DEFAULT_TICKERS = '2454 2455 3105 3443 2330 2317 6669 8112';
+
+const VERDICT_LABEL: Record<ComprehensiveRow['verdict'], { text: string; color: string; emoji: string }> = {
+  strong_buy: { text: '強多', color: 'bg-emerald-700 text-emerald-50', emoji: '🟢' },
+  buy: { text: '偏多', color: 'bg-emerald-900/60 text-emerald-200 border border-emerald-700', emoji: '🟢' },
+  neutral: { text: '中性', color: 'bg-gray-800 text-gray-300 border border-gray-700', emoji: '🟡' },
+  sell: { text: '偏空', color: 'bg-rose-900/60 text-rose-200 border border-rose-700', emoji: '🔴' },
+  strong_sell: { text: '警示', color: 'bg-rose-700 text-rose-50', emoji: '🔴' },
+  no_data: { text: '資料不足', color: 'bg-gray-800 text-gray-500 border border-gray-700', emoji: '—' },
+};
 
 export function TargetGapPanel() {
   const [tickersText, setTickersText] = useState(DEFAULT_TICKERS);
   const [loading, setLoading] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const { items: watchlistItems } = useWatchlist();
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<TargetGapRow[]>([]);
-  const [meta, setMeta] = useState<{ count: number; with_data: number } | null>(null);
+  const [rows, setRows] = useState<ComprehensiveRow[]>([]);
+  const [meta, setMeta] = useState<{
+    count: number;
+    strong_buy: number;
+    buy: number;
+    neutral: number;
+    sell: number;
+    strong_sell: number;
+  } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [summaries, setSummaries] = useState<Record<string, {
     loading: boolean;
@@ -28,6 +44,7 @@ export function TargetGapPanel() {
     articles: NewsItem[];
     error?: string;
   }>>({});
+  const { items: watchlistItems } = useWatchlist();
 
   const handleScan = async () => {
     setError(null);
@@ -44,28 +61,48 @@ export function TargetGapPanel() {
         setLoading(false);
         return;
       }
-      // 大於 100 檔分批跑（後端上限）
+      // 大於 100 檔分批
       const chunkSize = 100;
-      const allRows: TargetGapRow[] = [];
-      let totalCount = 0;
-      let withData = 0;
+      const allRows: ComprehensiveRow[] = [];
+      const counts = { strong_buy: 0, buy: 0, neutral: 0, sell: 0, strong_sell: 0, count: 0 };
       for (let i = 0; i < tickers.length; i += chunkSize) {
         setProgress({ done: i, total: tickers.length });
         const chunk = tickers.slice(i, i + chunkSize);
-        const r = await fetchTargetGap(chunk);
+        const r = await fetchComprehensive(chunk);
         allRows.push(...r.rows);
-        totalCount += r.count;
-        withData += r.with_data;
+        counts.count += r.count;
+        counts.strong_buy += r.strong_buy;
+        counts.buy += r.buy;
+        counts.neutral += r.neutral;
+        counts.sell += r.sell;
+        counts.strong_sell += r.strong_sell;
       }
-      // 重新依 gap 排序（後端各批已排，合併後再排一次）
-      allRows.sort((a, b) => (b.gap_pct ?? -9999) - (a.gap_pct ?? -9999));
+      allRows.sort((a, b) => b.composite - a.composite);
       setRows(allRows);
-      setMeta({ count: totalCount, with_data: withData });
+      setMeta(counts);
     } catch (e) {
       setError(e instanceof Error ? e.message : '掃描失敗');
     } finally {
       setLoading(false);
       setProgress(null);
+    }
+  };
+
+  const toggleExpand = (ticker: string) => {
+    setExpanded((p) => ({ ...p, [ticker]: !p[ticker] }));
+    if (!summaries[ticker]) loadSummary(ticker);
+  };
+
+  const loadSummary = async (ticker: string) => {
+    setSummaries((p) => ({ ...p, [ticker]: { loading: true, summary: null, articles: [] } }));
+    try {
+      const r = await fetchNewsSummary(ticker, 12);
+      setSummaries((p) => ({ ...p, [ticker]: { loading: false, summary: r.summary, articles: r.articles } }));
+    } catch (e) {
+      setSummaries((p) => ({
+        ...p,
+        [ticker]: { loading: false, summary: null, articles: [], error: e instanceof Error ? e.message : '摘要失敗' },
+      }));
     }
   };
 
@@ -89,71 +126,42 @@ export function TargetGapPanel() {
     setTickersText(tickers.join(' '));
   };
 
-  const toggleExpand = (ticker: string) => {
-    setExpanded((p) => ({ ...p, [ticker]: !p[ticker] }));
-    if (!summaries[ticker]) {
-      loadSummary(ticker);
-    }
-  };
-
-  const loadSummary = async (ticker: string) => {
-    setSummaries((p) => ({ ...p, [ticker]: { loading: true, summary: null, articles: [] } }));
-    try {
-      const r = await fetchNewsSummary(ticker, 12);
-      setSummaries((p) => ({
-        ...p,
-        [ticker]: { loading: false, summary: r.summary, articles: r.articles },
-      }));
-    } catch (e) {
-      setSummaries((p) => ({
-        ...p,
-        [ticker]: {
-          loading: false,
-          summary: null,
-          articles: [],
-          error: e instanceof Error ? e.message : '摘要失敗',
-        },
-      }));
-    }
-  };
-
   const fmt = (n: number | null, d = 1) => (n === null || n === undefined ? '—' : n.toFixed(d));
-  const fmtPct = (n: number | null) => (n === null ? '—' : (n >= 0 ? '+' : '') + n.toFixed(1) + '%');
-  const gapColor = (n: number | null) => {
+  const fmtPct = (n: number | null, withSign = true) =>
+    n === null ? '—' : (withSign && n >= 0 ? '+' : '') + n.toFixed(1) + '%';
+  const colorPct = (n: number | null, threshold = 0) => {
     if (n === null) return 'text-gray-500';
-    if (n > 30) return 'text-emerald-300 font-bold';
-    if (n > 10) return 'text-emerald-400';
-    if (n > -10) return 'text-gray-300';
-    if (n > -30) return 'text-rose-400';
-    return 'text-rose-300 font-bold';
+    if (n > threshold + 10) return 'text-emerald-300 font-bold';
+    if (n > threshold) return 'text-emerald-400';
+    if (n < threshold - 10) return 'text-rose-300 font-bold';
+    if (n < threshold) return 'text-rose-400';
+    return 'text-gray-300';
   };
 
   return (
     <div className="space-y-4">
       <div className="bg-cyan-900/10 border border-cyan-900 rounded-lg p-3 text-xs text-cyan-200">
-        <strong className="font-semibold">🎯 目標價缺口（台股）：</strong>
-        透過 Yahoo Finance 抓分析師共識目標價，找出與現價缺口最大的標的。
-        <strong className="text-cyan-300">點任一檔可展開新聞 + AI 摘要券商目標價清單。</strong>
-        <div className="mt-1 text-[10px] text-cyan-400/80">
-          資料源：Yahoo Finance（IBES Estimates）+ Google News + 鉅亨網 + MiniMax 摘要
-        </div>
+        <strong className="font-semibold">🎯 綜合評估：</strong>
+        合併分析師共識目標價（Yahoo IBES）+ 模型爆發力 + 月營收動能 + RSI + 價格動能，
+        算出 <strong className="text-cyan-300">-100 ~ +100 綜合評分</strong>，給 🟢 多 / 🟡 中 / 🔴 空 直接結論。
+        點任一檔展開 → 新聞 + AI 摘要券商目標價。
       </div>
 
       <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
         <h2 className="text-sm font-semibold text-gray-200 mb-3 flex items-center gap-2">
           <Target className="w-4 h-4 text-cyan-400" />
-          目標價缺口掃描
+          綜合評估掃描
         </h2>
 
         <div className="space-y-3">
           <div>
             <label className="block text-xs text-gray-400 mb-1.5">
-              Tickers（空格 / 換行 / 逗號分隔；4-6 數字 = 台股，字母 = 美股）
+              Tickers（空格 / 換行 / 逗號分隔）
             </label>
             <textarea
               value={tickersText}
               onChange={(e) => setTickersText(e.target.value)}
-              placeholder="2330 2454 NVDA AAPL ..."
+              placeholder="2330 2454 ..."
               rows={3}
               className="w-full px-2 py-1.5 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200 focus:outline-none focus:border-cyan-500 font-mono"
             />
@@ -165,14 +173,14 @@ export function TargetGapPanel() {
               disabled={loading}
               className="px-2 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded text-cyan-300"
             >
-              📋 載入全部股期 (247)
+              📋 全部股期 (247)
             </button>
             <button
               onClick={loadWatchlist}
               disabled={loading}
               className="px-2 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded text-cyan-300"
             >
-              ⭐ 用自選股
+              ⭐ 自選股
             </button>
             <button
               onClick={() => setTickersText(DEFAULT_TICKERS)}
@@ -189,9 +197,7 @@ export function TargetGapPanel() {
             className="w-full px-4 py-2 bg-cyan-600 hover:bg-cyan-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-medium rounded flex items-center justify-center gap-2 transition-colors"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Target className="w-4 h-4" />}
-            {loading && progress
-              ? `掃描中 ${progress.done}/${progress.total} ...`
-              : '掃描目標價'}
+            {loading && progress ? `掃描中 ${progress.done}/${progress.total} ...` : '綜合評估'}
           </button>
 
           {error && (
@@ -204,89 +210,127 @@ export function TargetGapPanel() {
 
       {meta && (
         <div className="bg-gray-900 border border-gray-800 rounded-lg overflow-hidden">
-          <div className="px-4 py-2 border-b border-gray-800 flex items-center gap-2 flex-wrap">
-            <h3 className="text-sm font-semibold text-cyan-300 flex-1">
-              共 {meta.count} 檔，{meta.with_data} 檔有分析師覆蓋
-            </h3>
-            <span className="text-[10px] text-gray-500">點 row 展開新聞 + AI 摘要</span>
+          <div className="px-4 py-2 border-b border-gray-800 flex items-center gap-3 flex-wrap text-xs">
+            <span className="text-cyan-300 font-semibold">共 {meta.count} 檔</span>
+            <span className="bg-emerald-700 text-emerald-50 px-2 py-0.5 rounded">🟢 強多 {meta.strong_buy}</span>
+            <span className="bg-emerald-900/60 border border-emerald-700 text-emerald-200 px-2 py-0.5 rounded">🟢 偏多 {meta.buy}</span>
+            <span className="bg-gray-800 border border-gray-700 text-gray-300 px-2 py-0.5 rounded">🟡 中性 {meta.neutral}</span>
+            <span className="bg-rose-900/60 border border-rose-700 text-rose-200 px-2 py-0.5 rounded">🔴 偏空 {meta.sell}</span>
+            <span className="bg-rose-700 text-rose-50 px-2 py-0.5 rounded">🔴 警示 {meta.strong_sell}</span>
+            <span className="ml-auto text-[10px] text-gray-500">點 row 看新聞 + AI</span>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-gray-800 text-gray-400">
                 <tr>
-                  <th className="px-3 py-2 text-left font-medium">Ticker</th>
-                  <th className="px-3 py-2 text-left font-medium">名稱</th>
-                  <th className="px-3 py-2 text-right font-medium">現價</th>
-                  <th className="px-3 py-2 text-right font-medium" title="共識（mean）目標價">共識</th>
-                  <th className="px-3 py-2 text-right font-medium">最低 / 最高</th>
-                  <th className="px-3 py-2 text-right font-medium">缺口</th>
-                  <th className="px-3 py-2 text-right font-medium" title="覆蓋的分析師人數">分析師</th>
+                  <th className="px-2 py-2 text-left font-medium">Ticker</th>
+                  <th className="px-2 py-2 text-left font-medium">名稱</th>
+                  <th className="px-2 py-2 text-center font-medium">評等</th>
+                  <th className="px-2 py-2 text-right font-medium" title="-100 ~ +100">綜分</th>
+                  <th className="px-2 py-2 text-right font-medium">現價</th>
+                  <th className="px-2 py-2 text-right font-medium" title="分析師共識目標價缺口">缺口</th>
+                  <th className="px-2 py-2 text-right font-medium" title="模型推估 1-3M">爆發</th>
+                  <th className="px-2 py-2 text-right font-medium" title="月營收 YoY 3M">營收</th>
+                  <th className="px-2 py-2 text-right font-medium" title="3M 報酬">3M</th>
+                  <th className="px-2 py-2 text-right font-medium">RSI</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => {
                   const isOpen = expanded[r.ticker];
                   const sum = summaries[r.ticker];
+                  const v = VERDICT_LABEL[r.verdict];
                   return (
                     <Fragment key={r.ticker}>
                       <tr
                         onClick={() => toggleExpand(r.ticker)}
                         className={clsx(
                           'border-t border-gray-800 text-gray-300 hover:bg-gray-800/50 cursor-pointer transition-colors',
-                          !r.has_data && 'opacity-50',
-                          isOpen && 'bg-cyan-950/30'
+                          r.verdict === 'no_data' && 'opacity-50',
+                          r.verdict === 'strong_sell' && 'bg-rose-950/30',
+                          r.verdict === 'strong_buy' && 'bg-emerald-950/30',
+                          isOpen && '!bg-cyan-950/40'
                         )}
                       >
-                        <td className="px-3 py-2 font-mono text-cyan-300">
-                          {r.ticker}
-                          {r.symbol && r.symbol !== r.ticker && r.market === 'tw' && r.symbol.endsWith('.TWO') && (
-                            <span className="text-[9px] text-gray-500 ml-1">櫃</span>
-                          )}
+                        <td className="px-2 py-2 font-mono text-cyan-300">{r.ticker}</td>
+                        <td className="px-2 py-2 text-gray-200">{r.name || '—'}</td>
+                        <td className="px-2 py-2 text-center">
+                          <span className={clsx('inline-block px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap', v.color)}>
+                            {v.emoji} {v.text}
+                          </span>
                         </td>
-                        <td className="px-3 py-2 text-gray-200">{r.name || '—'}</td>
-                        <td className="px-3 py-2 text-right font-mono">{fmt(r.current_price, 2)}</td>
-                        <td className="px-3 py-2 text-right font-mono text-amber-300">{fmt(r.target_mean, 2)}</td>
-                        <td className="px-3 py-2 text-right font-mono text-[10px] text-gray-400">
-                          {fmt(r.target_low, 0)} / {fmt(r.target_high, 0)}
+                        <td className={clsx('px-2 py-2 text-right font-mono font-bold',
+                          r.composite > 20 ? 'text-emerald-300' :
+                          r.composite > 5 ? 'text-emerald-400' :
+                          r.composite > -5 ? 'text-gray-300' :
+                          r.composite > -20 ? 'text-rose-400' : 'text-rose-300'
+                        )}>
+                          {r.composite >= 0 ? '+' : ''}{r.composite.toFixed(1)}
                         </td>
-                        <td className={clsx('px-3 py-2 text-right font-mono', gapColor(r.gap_pct))}>
+                        <td className="px-2 py-2 text-right font-mono">{fmt(r.current_price, 2)}</td>
+                        <td className={clsx('px-2 py-2 text-right font-mono', colorPct(r.gap_pct))}>
                           {fmtPct(r.gap_pct)}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono text-gray-400">
-                          {r.analyst_count !== null ? (
-                            <span className="inline-flex items-center gap-0.5">
-                              <Users className="w-3 h-3" />
-                              {r.analyst_count}
-                            </span>
-                          ) : (
-                            '—'
+                          {r.analyst_count !== null && (
+                            <span className="text-[9px] text-gray-500 ml-0.5">/{r.analyst_count}</span>
                           )}
+                        </td>
+                        <td className={clsx('px-2 py-2 text-right font-mono', colorPct(r.forecast_pct))}>
+                          {fmtPct(r.forecast_pct)}
+                        </td>
+                        <td className={clsx('px-2 py-2 text-right font-mono', colorPct(r.revenue_yoy_3m))}>
+                          {fmtPct(r.revenue_yoy_3m)}
+                        </td>
+                        <td className={clsx('px-2 py-2 text-right font-mono',
+                          r.return_3m === null ? 'text-gray-500' :
+                          r.return_3m > 80 ? 'text-rose-300 font-bold' :
+                          r.return_3m > 20 ? 'text-emerald-400' :
+                          r.return_3m < -10 ? 'text-rose-400' : 'text-gray-300'
+                        )}>
+                          {fmtPct(r.return_3m)}
+                        </td>
+                        <td className={clsx('px-2 py-2 text-right font-mono',
+                          r.rsi_14 === null ? 'text-gray-500' :
+                          r.rsi_14 < 30 ? 'text-emerald-300 font-bold' :
+                          r.rsi_14 > 70 ? 'text-rose-400' : 'text-gray-300'
+                        )}>
+                          {r.rsi_14 !== null ? r.rsi_14.toFixed(0) : '—'}
                         </td>
                       </tr>
                       {isOpen && (
                         <tr className="bg-gray-950 border-t border-cyan-900/50">
-                          <td colSpan={7} className="p-4">
+                          <td colSpan={10} className="p-4">
+                            {r.reasons.length > 0 && (
+                              <div className="mb-3 px-3 py-2 bg-cyan-900/15 border border-cyan-900 rounded">
+                                <div className="text-[11px] text-cyan-300 font-semibold mb-1.5">📌 為什麼是「{v.text}」</div>
+                                <ul className="text-[11px] text-cyan-100 space-y-0.5">
+                                  {r.reasons.map((reason, i) => (
+                                    <li key={i} className="flex gap-1">
+                                      <span className="text-cyan-500">•</span>
+                                      <span>{reason}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
                             {sum?.loading && (
                               <div className="flex items-center gap-2 text-cyan-400 text-xs">
                                 <Loader2 className="w-3 h-3 animate-spin" />
                                 抓新聞 + AI 摘要中（~30 秒）...
                               </div>
                             )}
-                            {sum?.error && (
-                              <div className="text-rose-400 text-xs">錯誤：{sum.error}</div>
-                            )}
+                            {sum?.error && <div className="text-rose-400 text-xs">錯誤：{sum.error}</div>}
                             {sum && !sum.loading && sum.summary && (
                               <div className="space-y-3">
                                 <div className="bg-cyan-900/20 border border-cyan-800 rounded p-3">
                                   <div className="flex items-center gap-1.5 mb-2 text-cyan-300 font-semibold text-xs">
                                     <Sparkles className="w-3 h-3" />
-                                    AI 一句話總結
+                                    AI 摘要
                                   </div>
                                   <p className="text-sm text-cyan-100 leading-relaxed">{sum.summary.one_liner}</p>
                                 </div>
 
-                                {sum.summary.broker_targets && sum.summary.broker_targets.length > 0 && (
+                                {sum.summary.broker_targets?.length > 0 && (
                                   <div className="bg-amber-900/10 border border-amber-900 rounded p-3">
                                     <div className="text-amber-300 font-semibold text-xs mb-2">
                                       📊 從新聞抽出的券商目標價（{sum.summary.broker_targets.length} 筆）
@@ -296,48 +340,37 @@ export function TargetGapPanel() {
                                         {sum.summary.broker_targets.map((t, i) => (
                                           <tr key={i} className="border-b border-amber-900/30 last:border-0">
                                             <td className="py-1 pr-2 text-amber-200">{t.broker}</td>
-                                            <td className="py-1 pr-2 text-right font-mono font-bold text-amber-100">
-                                              {t.target ?? '—'}
-                                            </td>
+                                            <td className="py-1 pr-2 text-right font-mono font-bold text-amber-100">{t.target ?? '—'}</td>
                                             <td className="py-1 pr-2 text-amber-400/70 text-[10px]">{t.note}</td>
                                             <td className="py-1 text-right text-gray-500 text-[10px]">{t.date}</td>
                                           </tr>
                                         ))}
                                       </tbody>
                                     </table>
-                                    {sum.summary.consensus && (
-                                      <div className="mt-2 pt-2 border-t border-amber-900 text-[10px] text-amber-400">
-                                        AI 抽出共識區間：{sum.summary.consensus.min ?? '—'} ~{' '}
-                                        {sum.summary.consensus.max ?? '—'}（中位數{' '}
-                                        {sum.summary.consensus.median ?? '—'}，n={sum.summary.consensus.n}）
-                                      </div>
-                                    )}
                                   </div>
                                 )}
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                   {sum.summary.catalysts.length > 0 && (
                                     <div className="bg-emerald-900/10 border border-emerald-900 rounded p-3">
-                                      <div className="text-emerald-300 font-semibold text-xs mb-1.5">🚀 催化劑</div>
+                                      <div className="text-emerald-300 font-semibold text-xs mb-1.5 flex items-center gap-1">
+                                        <TrendingUp className="w-3 h-3" />催化劑
+                                      </div>
                                       <ul className="text-[11px] text-emerald-100 space-y-1">
                                         {sum.summary.catalysts.map((c, i) => (
-                                          <li key={i} className="flex gap-1">
-                                            <span className="text-emerald-500">•</span>
-                                            <span>{c}</span>
-                                          </li>
+                                          <li key={i} className="flex gap-1"><span className="text-emerald-500">•</span><span>{c}</span></li>
                                         ))}
                                       </ul>
                                     </div>
                                   )}
                                   {sum.summary.risks.length > 0 && (
                                     <div className="bg-rose-900/10 border border-rose-900 rounded p-3">
-                                      <div className="text-rose-300 font-semibold text-xs mb-1.5">⚠️ 風險</div>
+                                      <div className="text-rose-300 font-semibold text-xs mb-1.5 flex items-center gap-1">
+                                        <TrendingDown className="w-3 h-3" />風險
+                                      </div>
                                       <ul className="text-[11px] text-rose-100 space-y-1">
                                         {sum.summary.risks.map((c, i) => (
-                                          <li key={i} className="flex gap-1">
-                                            <span className="text-rose-500">•</span>
-                                            <span>{c}</span>
-                                          </li>
+                                          <li key={i} className="flex gap-1"><span className="text-rose-500">•</span><span>{c}</span></li>
                                         ))}
                                       </ul>
                                     </div>
@@ -347,10 +380,9 @@ export function TargetGapPanel() {
                                 {sum.articles.length > 0 && (
                                   <div className="bg-gray-800/50 border border-gray-700 rounded p-3">
                                     <div className="text-gray-300 font-semibold text-xs mb-2 flex items-center gap-1.5">
-                                      <Newspaper className="w-3 h-3" />
-                                      原始新聞 ({sum.articles.length} 筆)
+                                      <Newspaper className="w-3 h-3" />原始新聞 ({sum.articles.length})
                                     </div>
-                                    <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                                    <div className="space-y-1 max-h-60 overflow-y-auto">
                                       {sum.articles.map((a, i) => (
                                         <a
                                           key={i}
@@ -362,9 +394,7 @@ export function TargetGapPanel() {
                                           <ExternalLink className="w-3 h-3 mt-0.5 text-gray-600 group-hover:text-cyan-400 shrink-0" />
                                           <span className="flex-1">
                                             <span className="line-clamp-2">{a.title}</span>
-                                            <span className="text-[10px] text-gray-600">
-                                              {a.source} · {a.published_at?.slice(0, 10)}
-                                            </span>
+                                            <span className="text-[10px] text-gray-600">{a.source} · {a.published_at?.slice(0, 10)}</span>
                                           </span>
                                         </a>
                                       ))}
@@ -383,11 +413,15 @@ export function TargetGapPanel() {
             </table>
           </div>
 
-          <div className="px-4 py-2 border-t border-gray-800 text-[11px] text-gray-500">
-            <span className="text-cyan-400">缺口</span> = 共識目標價 vs 現價的百分比差，正值代表分析師看好（上漲空間），負值代表分析師認為高估。
+          <div className="px-4 py-2 border-t border-gray-800 text-[10px] text-gray-500">
+            <span>綜分權重：分析師缺口 35% + 爆發力 20% + 月營收 20% + 價格動能 15% + RSI 10%</span>
+            <span className="ml-3 text-gray-600">所有訊號合一，不是建議，是給你看的「現在多空力道平衡」</span>
           </div>
         </div>
       )}
     </div>
   );
 }
+
+// 匯出新名稱（向後相容）
+export { TargetGapPanel as ComprehensivePanel };

@@ -658,6 +658,169 @@ router.get('/news', async (req, res) => {
         res.status(500).json({ error: message });
     }
 });
+// POST /api/stocks/comprehensive
+// 綜合評估：把所有訊號（分析師目標價 + 爆發力 + 動能 + 月營收 + RSI）合在一張表
+// 算出 -100 ~ +100 綜合評分 + 🟢🟡🔴 結論
+router.post('/comprehensive', async (req, res) => {
+    try {
+        const { tickers } = req.body || {};
+        if (!Array.isArray(tickers) || tickers.length === 0) {
+            return res.status(400).json({ error: 'tickers 為必填（陣列）' });
+        }
+        if (tickers.length > 300) {
+            return res.status(400).json({ error: '一次最多 300 檔' });
+        }
+        const cleaned = tickers.map((t) => String(t || '').trim()).filter(Boolean);
+        // 平行：discover（動能 + 爆發力 + 月營收 + RSI）+ target-gap（Yahoo 共識）
+        const [discoverRows, targetData] = await Promise.all([
+            (0, strategyService_1.discoverPotentialStocks)({
+                tickers: cleaned,
+                mode: 'dual',
+                min_yoy: -1000,
+                min_streak: 0,
+                min_price_3m: -1000,
+                min_price_6m: -1000,
+            }),
+            Promise.all(cleaned.map((t) => (0, yahooFinanceService_1.getAnalystTarget)(t).catch(() => null))),
+        ]);
+        const targetMap = new Map();
+        for (let i = 0; i < cleaned.length; i++) {
+            const data = targetData[i];
+            if (data) {
+                const cleanT = cleaned[i].replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
+                targetMap.set(cleanT, data);
+            }
+        }
+        const rows = discoverRows.map((d) => {
+            const t = targetMap.get(d.ticker) || null;
+            const gap = t?.current_price && t?.target_mean
+                ? ((t.target_mean - t.current_price) / t.current_price) * 100
+                : null;
+            // ── 綜合評分（-100 ~ +100）──
+            const reasons = [];
+            let score = 0;
+            let weightTotal = 0;
+            // 1. 分析師缺口 (35% — 最重要)
+            if (gap !== null) {
+                const clipped = Math.max(-50, Math.min(50, gap));
+                score += clipped * 2 * 0.35; // 拉到 -100~+100 量級
+                weightTotal += 0.35;
+                if (gap > 30)
+                    reasons.push(`分析師目標價高於現價 ${gap.toFixed(0)}%`);
+                else if (gap < -20)
+                    reasons.push(`分析師目標價低於現價 ${Math.abs(gap).toFixed(0)}%（警示）`);
+            }
+            // 2. 爆發力 (20%)
+            if (d.forecast) {
+                const f = d.forecast.expected_pct;
+                const clipped = Math.max(-30, Math.min(30, f));
+                const confMul = d.forecast.confidence === 'high' ? 1 : d.forecast.confidence === 'medium' ? 0.7 : 0.4;
+                score += (clipped / 30) * 100 * 0.2 * confMul;
+                weightTotal += 0.2 * confMul;
+                if (f > 8)
+                    reasons.push(`模型推估 1-3 月 +${f.toFixed(0)}%`);
+                else if (f < -8)
+                    reasons.push(`模型推估 1-3 月 ${f.toFixed(0)}%（已過熱）`);
+            }
+            // 3. 月營收動能 (20%)
+            if (d.revenue_yoy_3m !== null) {
+                const clipped = Math.max(-30, Math.min(60, d.revenue_yoy_3m));
+                score += (clipped / 60) * 100 * 0.2;
+                weightTotal += 0.2;
+                if (d.revenue_yoy_3m > 25 && d.positive_yoy_streak >= 3)
+                    reasons.push(`月營收連 ${d.positive_yoy_streak} 月成長 +${d.revenue_yoy_3m.toFixed(0)}%`);
+                else if (d.revenue_yoy_3m < -10)
+                    reasons.push(`月營收衰退 ${d.revenue_yoy_3m.toFixed(0)}%`);
+            }
+            // 4. 價格動能（過熱懲罰）(15%)
+            if (d.return_3m !== null) {
+                let signal = 0;
+                if (d.return_3m > 80) {
+                    signal = -((d.return_3m - 80) * 0.5); // 已大漲，扣分
+                    reasons.push(`3M 已漲 ${d.return_3m.toFixed(0)}%（過熱）`);
+                }
+                else if (d.return_3m > 10) {
+                    signal = Math.min(d.return_3m, 50);
+                }
+                else if (d.return_3m < -15) {
+                    signal = d.return_3m * 0.5;
+                }
+                score += Math.max(-100, Math.min(100, signal)) * 0.15;
+                weightTotal += 0.15;
+            }
+            // 5. RSI 健康度 (10%)
+            if (d.rsi_14 !== null) {
+                let rsiSignal = 0;
+                if (d.rsi_14 < 30) {
+                    rsiSignal = 50; // 超賣機會
+                    reasons.push(`RSI ${d.rsi_14.toFixed(0)}（超賣）`);
+                }
+                else if (d.rsi_14 > 75) {
+                    rsiSignal = -40; // 過熱
+                    reasons.push(`RSI ${d.rsi_14.toFixed(0)}（過熱）`);
+                }
+                else if (d.rsi_14 >= 40 && d.rsi_14 <= 60) {
+                    rsiSignal = 20;
+                }
+                score += rsiSignal * 0.1;
+                weightTotal += 0.1;
+            }
+            const composite = weightTotal > 0 ? score / weightTotal * 1.0 : 0;
+            let verdict;
+            if (weightTotal < 0.3)
+                verdict = 'no_data';
+            else if (composite >= 30)
+                verdict = 'strong_buy';
+            else if (composite >= 10)
+                verdict = 'buy';
+            else if (composite > -10)
+                verdict = 'neutral';
+            else if (composite > -30)
+                verdict = 'sell';
+            else
+                verdict = 'strong_sell';
+            return {
+                ticker: d.ticker,
+                name: d.name || null,
+                industry: d.industry || null,
+                market: d.market,
+                current_price: d.latest_close,
+                return_3m: d.return_3m,
+                return_6m: d.return_6m,
+                revenue_yoy_3m: d.revenue_yoy_3m,
+                positive_yoy_streak: d.positive_yoy_streak,
+                rsi_14: d.rsi_14,
+                momentum_score: d.composite_score,
+                forecast_pct: d.forecast?.expected_pct ?? null,
+                forecast_confidence: d.forecast?.confidence ?? null,
+                target_mean: t?.target_mean ?? null,
+                target_low: t?.target_low ?? null,
+                target_high: t?.target_high ?? null,
+                analyst_count: t?.analyst_count ?? null,
+                gap_pct: gap,
+                composite: Number(composite.toFixed(1)),
+                verdict,
+                reasons,
+            };
+        });
+        rows.sort((a, b) => b.composite - a.composite);
+        res.json({
+            success: true,
+            count: rows.length,
+            strong_buy: rows.filter((r) => r.verdict === 'strong_buy').length,
+            buy: rows.filter((r) => r.verdict === 'buy').length,
+            neutral: rows.filter((r) => r.verdict === 'neutral').length,
+            sell: rows.filter((r) => r.verdict === 'sell').length,
+            strong_sell: rows.filter((r) => r.verdict === 'strong_sell').length,
+            rows,
+        });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] comprehensive error:', message);
+        res.status(500).json({ error: message });
+    }
+});
 // GET /api/stocks/news-summary?ticker=2330&limit=15
 // 新聞 + AI 摘要：抓 N 條目標價新聞 → AI 結構化萃取券商共識 + 催化劑 + 風險
 router.get('/news-summary', async (req, res) => {
