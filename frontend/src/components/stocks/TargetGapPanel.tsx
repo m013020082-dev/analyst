@@ -229,6 +229,7 @@ export function TargetGapPanel() {
                   <th className="px-2 py-2 text-center font-medium">評等</th>
                   <th className="px-2 py-2 text-right font-medium" title="-100 ~ +100">綜分</th>
                   <th className="px-2 py-2 text-right font-medium">現價</th>
+                  <th className="px-2 py-2 text-right font-medium" title="分析師共識目標價（mean）">目標價</th>
                   <th className="px-2 py-2 text-right font-medium" title="分析師共識目標價缺口">缺口</th>
                   <th className="px-2 py-2 text-right font-medium" title="模型推估 1-3M">爆發</th>
                   <th className="px-2 py-2 text-right font-medium" title="月營收 YoY 3M">營收</th>
@@ -269,6 +270,7 @@ export function TargetGapPanel() {
                           {r.composite >= 0 ? '+' : ''}{r.composite.toFixed(1)}
                         </td>
                         <td className="px-2 py-2 text-right font-mono">{fmt(r.current_price, 2)}</td>
+                        <td className="px-2 py-2 text-right font-mono text-amber-300">{fmt(r.target_mean, 2)}</td>
                         <td className={clsx('px-2 py-2 text-right font-mono', colorPct(r.gap_pct))}>
                           {fmtPct(r.gap_pct)}
                           {r.analyst_count !== null && (
@@ -299,7 +301,7 @@ export function TargetGapPanel() {
                       </tr>
                       {isOpen && (
                         <tr className="bg-gray-950 border-t border-cyan-900/50">
-                          <td colSpan={10} className="p-4">
+                          <td colSpan={11} className="p-4">
                             {r.reasons.length > 0 && (
                               <div className="mb-3 px-3 py-2 bg-cyan-900/15 border border-cyan-900 rounded">
                                 <div className="text-[11px] text-cyan-300 font-semibold mb-1.5">📌 為什麼是「{v.text}」</div>
