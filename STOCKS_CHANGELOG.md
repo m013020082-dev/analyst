@@ -1,5 +1,20 @@
 # 獨立股票/產業分析工具 — 自動化開發紀錄
 
+## 2026-05-02 ~ 2026-05-03 — 多源輿情整合 + AI 摘要
+
+**新增模組：**
+- 📺 **分析師風向**：YouTube top 30 影片 → yt-dlp 字幕（沒字幕走 Groq Whisper）→ AI 萃取大盤共識 + 推薦個股 + 目標價
+- 📋 **PTT 輿情**：爬 ptt.cc/bbs/Stock，依 TW_STOCK_FUTURES 過濾真 ticker，依推噓票判散戶情緒
+- @ **Threads 輿情**：Playwright + 用戶 cookies，搜尋台股關鍵字抓貼文 + ticker 抽取
+- 🎯 **綜合評估**升級：合併 Yahoo IBES + 爆發力 + 月營收 + RSI + PTT + Threads + YouTube 成 -100~+100 綜合評分 + 🟢🟡🔴 結論
+- 🩺 **系統健康** Badge：頂端常駐，10 個資料源狀態一目了然，5 分鐘自動檢測
+- 啟動背景刷新：PTT 1h、analyst-insights 6h（不阻塞啟動）
+- comprehensive concurrency 從 5 → 20（247 檔掃描從 ~12s → ~1.5s cache hit）
+
+**整合資料源：** FinMind / FMP / Yahoo Finance (IBES) / Google News RSS / 鉅亨網 / YouTube Data API / yt-dlp + Groq Whisper / PTT / Threads
+
+---
+
 **期間：** 2026-04-25 ~ 2026-04-27（自動 loop 模式，自走 31 輪 commits）
 **範圍：** `frontend/src/components/stocks/`、`backend/src/{routes,services}/stocks*` 為主
 **定位：** 研究輔助工具，**不構成投資建議**；所有結果都附免責聲明
