@@ -1097,6 +1097,56 @@ export async function fetchComprehensive(tickers: string[]): Promise<{
   return r.data;
 }
 
+// ─── 分析師風向（YouTube top 30 + AI 共識）───
+export interface AnalystInsights {
+  generatedAt: string;
+  videoCount: number;
+  digestedCount: number;
+  market_consensus: {
+    up: number;
+    down: number;
+    sideways: number;
+    verdict: 'bullish' | 'bearish' | 'mixed';
+    notes: string[];
+  };
+  top_picks: {
+    ticker: string;
+    name: string;
+    weighted_mentions: number;
+    raw_mentions: number;
+    target_prices: number[];
+    target_consensus: number | null;
+    stance_buy: number;
+    stance_sell: number;
+    one_liner: string;
+  }[];
+  videos: {
+    videoId: string;
+    title: string;
+    channel: string;
+    publishedAt: string;
+    viewCount: number;
+    weight: number;
+    url: string;
+    has_digest: boolean;
+  }[];
+}
+
+export async function fetchAnalystInsights(refresh = false): Promise<AnalystInsights> {
+  const r = await api.get<{ success: boolean } & AnalystInsights>(
+    `/stocks/analyst-insights${refresh ? '?refresh=1' : ''}`,
+    { timeout: 600000 }
+  );
+  return r.data;
+}
+
+export async function fetchCachedAnalystInsights(): Promise<{ has_cache: boolean; data: AnalystInsights | null }> {
+  const r = await api.get<{ success: boolean; has_cache: boolean; data: AnalystInsights | null }>(
+    '/stocks/analyst-insights/cached'
+  );
+  return { has_cache: r.data.has_cache, data: r.data.data };
+}
+
 export async function fetchUniverseTickers(key: string): Promise<string[]> {
   const r = await api.get<{ success: boolean; tickers: string[] }>(
     `/stocks/universe-tickers?key=${encodeURIComponent(key)}`
