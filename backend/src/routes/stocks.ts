@@ -20,6 +20,7 @@ import { searchGoogleNews } from '../services/googleNewsService';
 import { searchCnyesNews } from '../services/cnyesNewsService';
 import { searchYoutube } from '../services/youtubeService';
 import { getTranscript } from '../services/youtubeTranscriptService';
+import { getAnalystInsights, getCachedInsights } from '../services/analystInsightsService';
 import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 import {
   computeMomentum,
@@ -929,6 +930,32 @@ router.get('/youtube', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] youtube error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/analyst-insights?refresh=0
+// 分析師風向：top 30 影片 + AI 摘要 → 共識 + 推薦個股
+router.get('/analyst-insights', async (req: Request, res: Response) => {
+  try {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const data = await getAnalystInsights(force);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] insights error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/analyst-insights/cached
+// 只回 cache，不刷新（避免前端剛打開就跑 30s+）
+router.get('/analyst-insights/cached', async (_req: Request, res: Response) => {
+  try {
+    const data = await getCachedInsights();
+    res.json({ success: true, has_cache: !!data, data });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
     res.status(500).json({ error: message });
   }
 });
