@@ -139,6 +139,29 @@ export async function fmpProfile(symbol: string): Promise<FmpProfile | null> {
   return p;
 }
 
+// 分析師目標價共識（high/low/mean/median）
+export interface FmpPriceTargetConsensus {
+  symbol: string;
+  targetHigh: number;
+  targetLow: number;
+  targetConsensus: number; // mean
+  targetMedian: number;
+}
+
+export async function fmpPriceTargetConsensus(symbol: string): Promise<FmpPriceTargetConsensus | null> {
+  const key = `pt-consensus|${symbol}`;
+  const hit = cacheGet<FmpPriceTargetConsensus>(key);
+  if (hit) return hit;
+  try {
+    const arr = await fmpFetch<FmpPriceTargetConsensus[]>('price-target-consensus', { symbol });
+    const r = Array.isArray(arr) && arr[0] ? arr[0] : null;
+    if (r) cacheSet(key, r); // 只 cache 成功 response，避免 transient empty 卡住
+    return r;
+  } catch {
+    return null;
+  }
+}
+
 export async function fmpQuote(symbol: string): Promise<FmpQuote | null> {
   const key = `quote|${symbol}`;
   const hit = cacheGet<FmpQuote | null>(key);

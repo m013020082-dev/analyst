@@ -5,6 +5,7 @@ const stockAnalyzerService_1 = require("../services/stockAnalyzerService");
 const technicalIndicatorService_1 = require("../services/technicalIndicatorService");
 const finmindService_1 = require("../services/finmindService");
 const fmpService_1 = require("../services/fmpService");
+const yahooFinanceService_1 = require("../services/yahooFinanceService");
 const strategyService_1 = require("../services/strategyService");
 const macroService_1 = require("../services/macroService");
 const eventService_1 = require("../services/eventService");
@@ -492,6 +493,77 @@ router.post('/discover', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] discover error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// POST /api/stocks/target-gap
+// 目標價缺口：分析師共識目標價 vs 現價缺口最大的股票
+// 資料源：Yahoo Finance（免費、免 API key、台股 + 美股皆可）
+router.post('/target-gap', async (req, res) => {
+    try {
+        const { tickers } = req.body || {};
+        if (!Array.isArray(tickers) || tickers.length === 0) {
+            return res.status(400).json({ error: 'tickers 為必填（陣列）' });
+        }
+        if (tickers.length > 100) {
+            return res.status(400).json({ error: '一次最多 100 檔（避免 quota 爆掉）' });
+        }
+        const cleaned = tickers.map((t) => String(t || '').trim()).filter(Boolean);
+        const concurrency = 5;
+        const results = [];
+        for (let i = 0; i < cleaned.length; i += concurrency) {
+            const batch = cleaned.slice(i, i + concurrency);
+            const batchResults = await Promise.all(batch.map(async (ticker) => {
+                const isTW = /^\d{4,6}$/.test(ticker.replace(/\.tw$/i, '').replace(/\.two$/i, ''));
+                const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
+                const ret = {
+                    ticker: cleanTicker,
+                    symbol: null,
+                    market: isTW ? 'tw' : 'us',
+                    current_price: null,
+                    target_low: null,
+                    target_mean: null,
+                    target_high: null,
+                    target_median: null,
+                    analyst_count: null,
+                    gap_pct: null,
+                    has_data: false,
+                };
+                try {
+                    const data = await (0, yahooFinanceService_1.getAnalystTarget)(ticker);
+                    if (!data)
+                        return ret;
+                    ret.symbol = data.symbol;
+                    ret.current_price = data.current_price;
+                    ret.target_low = data.target_low;
+                    ret.target_mean = data.target_mean;
+                    ret.target_high = data.target_high;
+                    ret.target_median = data.target_median;
+                    ret.analyst_count = data.analyst_count;
+                    if (data.current_price && data.target_mean) {
+                        ret.gap_pct = ((data.target_mean - data.current_price) / data.current_price) * 100;
+                        ret.has_data = true;
+                    }
+                    return ret;
+                }
+                catch {
+                    return ret;
+                }
+            }));
+            results.push(...batchResults);
+        }
+        // 依 gap_pct 由大到小（缺口大 = 目標價遠高於現價，分析師看好）
+        results.sort((a, b) => (b.gap_pct ?? -9999) - (a.gap_pct ?? -9999));
+        res.json({
+            success: true,
+            count: results.length,
+            with_data: results.filter((r) => r.has_data).length,
+            rows: results,
+        });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] target-gap error:', message);
         res.status(500).json({ error: message });
     }
 });

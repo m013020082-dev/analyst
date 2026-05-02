@@ -10,6 +10,7 @@
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fmpProfile = fmpProfile;
+exports.fmpPriceTargetConsensus = fmpPriceTargetConsensus;
 exports.fmpQuote = fmpQuote;
 exports.fmpIncomeStatementsQuarterly = fmpIncomeStatementsQuarterly;
 exports.fmpKeyMetricsAnnual = fmpKeyMetricsAnnual;
@@ -64,6 +65,22 @@ async function fmpProfile(symbol) {
     const p = Array.isArray(arr) && arr[0] ? arr[0] : null;
     cacheSet(key, p);
     return p;
+}
+async function fmpPriceTargetConsensus(symbol) {
+    const key = `pt-consensus|${symbol}`;
+    const hit = cacheGet(key);
+    if (hit)
+        return hit;
+    try {
+        const arr = await fmpFetch('price-target-consensus', { symbol });
+        const r = Array.isArray(arr) && arr[0] ? arr[0] : null;
+        if (r)
+            cacheSet(key, r); // 只 cache 成功 response，避免 transient empty 卡住
+        return r;
+    }
+    catch {
+        return null;
+    }
 }
 async function fmpQuote(symbol) {
     const key = `quote|${symbol}`;

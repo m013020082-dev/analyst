@@ -1,0 +1,97 @@
+"use strict";
+/**
+ * Yahoo Finance 分析師共識目標價（免費，免 API key）
+ *
+ * 透過 yahoo-finance2 npm 套件抓 financialData 模組：
+ *   - currentPrice / targetMeanPrice / targetHighPrice / targetLowPrice / numberOfAnalystOpinions
+ *
+ * TW 標的：上市用 .TW，上櫃用 .TWO（自動 fallback）
+ * US 標的：直接傳 ticker 即可
+ */
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getAnalystTarget = getAnalystTarget;
+const yahoo_finance2_1 = __importDefault(require("yahoo-finance2"));
+let _yf = null;
+function getYf() {
+    if (!_yf) {
+        _yf = new yahoo_finance2_1.default({ suppressNotices: ['yahooSurvey', 'ripHistorical'] });
+    }
+    return _yf;
+}
+// In-memory cache（24h TTL — 分析師目標價變化不快）
+const CACHE = new Map();
+const TTL_MS = 24 * 60 * 60 * 1000;
+function cacheGet(k) {
+    const h = CACHE.get(k);
+    if (!h)
+        return undefined;
+    if (Date.now() > h.expiry) {
+        CACHE.delete(k);
+        return undefined;
+    }
+    return h.data;
+}
+function cacheSet(k, d) {
+    if (CACHE.size >= 500) {
+        const oldest = [...CACHE.entries()].sort((a, b) => a[1].expiry - b[1].expiry).slice(0, 250);
+        for (const [key] of oldest)
+            CACHE.delete(key);
+    }
+    CACHE.set(k, { data: d, expiry: Date.now() + TTL_MS });
+}
+async function fetchOne(symbol) {
+    try {
+        const r = await getYf().quoteSummary(symbol, { modules: ['financialData'] });
+        const fd = r.financialData;
+        if (!fd)
+            return null;
+        return {
+            symbol,
+            current_price: typeof fd.currentPrice === 'number' ? fd.currentPrice : null,
+            target_mean: typeof fd.targetMeanPrice === 'number' ? fd.targetMeanPrice : null,
+            target_high: typeof fd.targetHighPrice === 'number' ? fd.targetHighPrice : null,
+            target_low: typeof fd.targetLowPrice === 'number' ? fd.targetLowPrice : null,
+            target_median: typeof fd.targetMedianPrice === 'number' ? fd.targetMedianPrice : null,
+            analyst_count: typeof fd.numberOfAnalystOpinions === 'number' ? fd.numberOfAnalystOpinions : null,
+        };
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * 給原始 ticker，自動偵測市場與後綴
+ *   - 4-6 數字 → 嘗試 .TW（上市），失敗 fallback .TWO（上櫃）
+ *   - 字母 → US 直接查
+ */
+async function getAnalystTarget(ticker) {
+    const t = ticker.trim();
+    if (!t)
+        return null;
+    const cleanTw = t.replace(/\.tw$/i, '').replace(/\.two$/i, '');
+    const isTw = /^\d{4,6}$/.test(cleanTw);
+    const cacheKey = `target|${t}`;
+    const hit = cacheGet(cacheKey);
+    if (hit !== undefined)
+        return hit;
+    if (isTw) {
+        // 先試 .TW
+        let r = await fetchOne(`${cleanTw}.TW`);
+        if (!r || r.target_mean === null) {
+            // fallback .TWO（上櫃）
+            const r2 = await fetchOne(`${cleanTw}.TWO`);
+            if (r2)
+                r = r2;
+        }
+        cacheSet(cacheKey, r);
+        return r;
+    }
+    // US
+    const sym = t.replace(/\.us$/i, '').toUpperCase();
+    const r = await fetchOne(sym);
+    cacheSet(cacheKey, r);
+    return r;
+}
