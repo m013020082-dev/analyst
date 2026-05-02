@@ -11,6 +11,7 @@
 
 import { spawn } from 'child_process';
 import * as fs from 'fs/promises';
+import { createReadStream } from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 
@@ -49,34 +50,143 @@ function parseVtt(vtt: string): string {
   return out.join('\n');
 }
 
-function runYtDlp(videoId: string, tmpDir: string, timeoutMs = 60_000): Promise<{ stdout: string; stderr: string; code: number }> {
+function runYtDlp(args: string[], timeoutMs = 90_000): Promise<{ stdout: string; stderr: string; code: number }> {
   return new Promise((resolve) => {
-    const p = spawn('python', [
-      '-m', 'yt_dlp',
-      '--skip-download',
-      '--write-sub',
-      '--write-auto-sub',
-      '--sub-langs', 'zh,zh-Hant,zh-Hans,zh-TW,zh-CN',
-      '--sub-format', 'vtt',
-      '-o', path.join(tmpDir, `${videoId}.%(ext)s`),
-      `https://www.youtube.com/watch?v=${videoId}`,
-    ], { stdio: 'pipe', windowsHide: true });
-
+    const p = spawn('python', ['-m', 'yt_dlp', ...args], { stdio: 'pipe', windowsHide: true });
     let stdout = '';
     let stderr = '';
     p.stdout.on('data', (d) => (stdout += d.toString()));
     p.stderr.on('data', (d) => (stderr += d.toString()));
-
     const timer = setTimeout(() => {
       p.kill();
       resolve({ stdout, stderr: stderr + '\nTIMEOUT', code: -1 });
     }, timeoutMs);
-
     p.on('close', (code) => {
       clearTimeout(timer);
       resolve({ stdout, stderr, code: code ?? -1 });
     });
   });
+}
+
+async function downloadSubs(videoId: string, tmpDir: string) {
+  return runYtDlp([
+    '--skip-download',
+    '--write-sub',
+    '--write-auto-sub',
+    '--sub-langs', 'zh,zh-Hant,zh-Hans,zh-TW,zh-CN',
+    '--sub-format', 'vtt',
+    '-o', path.join(tmpDir, `${videoId}.%(ext)s`),
+    `https://www.youtube.com/watch?v=${videoId}`,
+  ]);
+}
+
+let _ffmpegPath: string | null = null;
+async function getFfmpeg(): Promise<string | null> {
+  if (_ffmpegPath !== null) return _ffmpegPath;
+  // 用 imageio-ffmpeg 提供的 binary
+  return new Promise((resolve) => {
+    const p = spawn('python', ['-c', 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'], { stdio: 'pipe', windowsHide: true });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d.toString()));
+    p.on('close', () => {
+      _ffmpegPath = out.trim() || '';
+      resolve(_ffmpegPath || null);
+    });
+  });
+}
+
+function runFfmpeg(ffmpeg: string, args: string[], timeoutMs = 180_000): Promise<number> {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpeg, args, { stdio: 'pipe', windowsHide: true });
+    p.stderr.on('data', () => {});
+    const timer = setTimeout(() => { p.kill(); resolve(-1); }, timeoutMs);
+    p.on('close', (code) => { clearTimeout(timer); resolve(code ?? -1); });
+  });
+}
+
+async function downloadAudio(videoId: string, tmpDir: string): Promise<string | null> {
+  // 1. yt-dlp 抓 bestaudio m4a
+  const result = await runYtDlp([
+    '-f', 'bestaudio[ext=m4a]/bestaudio',
+    '-o', path.join(tmpDir, `${videoId}.%(ext)s`),
+    `https://www.youtube.com/watch?v=${videoId}`,
+  ], 180_000);
+  if (result.code !== 0) {
+    console.warn('[transcript] audio download failed:', videoId, result.stderr.slice(0, 200));
+    return null;
+  }
+  const files = await fs.readdir(tmpDir);
+  const audio = files.find((f) => f.startsWith(videoId) && /\.(m4a|webm|mp3|opus|ogg)$/.test(f));
+  if (!audio) return null;
+  const audioPath = path.join(tmpDir, audio);
+
+  // 2. 檢查大小，如果 > 24MB 用 ffmpeg 壓縮為 opus 16kbps
+  const stat = await fs.stat(audioPath);
+  if (stat.size <= 24 * 1024 * 1024) return audioPath;
+
+  const ffmpeg = await getFfmpeg();
+  if (!ffmpeg) {
+    console.warn('[transcript] audio too big and no ffmpeg:', videoId, stat.size);
+    return audioPath; // 還是回傳，讓上層判斷大小
+  }
+
+  const compressedPath = path.join(tmpDir, `${videoId}.compressed.opus`);
+  // opus 12kbps mono, 16kHz — 1 小時影片約 5MB
+  const code = await runFfmpeg(ffmpeg, [
+    '-y', '-i', audioPath,
+    '-vn', '-ac', '1', '-ar', '16000',
+    '-c:a', 'libopus', '-b:a', '12k',
+    '-application', 'voip',
+    compressedPath,
+  ]);
+  if (code !== 0) {
+    console.warn('[transcript] ffmpeg compress failed:', videoId);
+    return audioPath;
+  }
+  return compressedPath;
+}
+
+async function transcribeWithGroq(audioPath: string): Promise<string | null> {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) return null;
+
+  // 檢查檔案大小（Groq 免費版上限 25 MB）
+  try {
+    const stat = await fs.stat(audioPath);
+    if (stat.size > 25 * 1024 * 1024) {
+      console.warn('[transcript] audio > 25MB, skip:', audioPath, stat.size);
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  const form = new FormData();
+  form.append('model', 'whisper-large-v3');
+  form.append('language', 'zh');
+  form.append('response_format', 'text');
+  // 轉換 stream 為 Blob（Node 原生 FormData 接受 Blob）
+  const buf = await fs.readFile(audioPath);
+  form.append('file', new Blob([new Uint8Array(buf)]), path.basename(audioPath));
+  void createReadStream;
+
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      console.warn('[transcript] groq error:', res.status, errText.slice(0, 200));
+      return null;
+    }
+    const text = await res.text();
+    return text.trim();
+  } catch (e) {
+    console.warn('[transcript] groq fetch failed:', e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 export async function getTranscript(videoId: string): Promise<TranscriptResult | null> {
@@ -95,33 +205,41 @@ export async function getTranscript(videoId: string): Promise<TranscriptResult |
   // 用 OS temp dir
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), `yt-${videoId}-`));
   try {
-    const r = await runYtDlp(videoId, tmpDir);
-    if (r.code !== 0 && !r.stdout.includes('Writing video subtitles')) {
-      // 沒字幕
-      const result: TranscriptResult = { videoId, text: '', lang: '', cached: false };
-      await fs.writeFile(cachePath, JSON.stringify(result));
-      return result;
-    }
-
-    // 找產出的 vtt 檔
+    // Step 1: 試抓字幕
+    await downloadSubs(videoId, tmpDir);
     const files = await fs.readdir(tmpDir);
     const vttFile = files.find((f) => f.endsWith('.vtt'));
-    if (!vttFile) {
-      const result: TranscriptResult = { videoId, text: '', lang: '', cached: false };
-      await fs.writeFile(cachePath, JSON.stringify(result));
-      return result;
+    if (vttFile) {
+      const langMatch = vttFile.match(/\.([a-z]{2}(?:-[A-Za-z]+)?)\.vtt$/i);
+      const lang = langMatch ? langMatch[1] : 'zh';
+      const vtt = await fs.readFile(path.join(tmpDir, vttFile), 'utf8');
+      const text = parseVtt(vtt);
+      if (text.length > 100) {
+        const result: TranscriptResult = { videoId, text, lang, cached: false };
+        await fs.writeFile(cachePath, JSON.stringify(result));
+        return result;
+      }
     }
 
-    const langMatch = vttFile.match(/\.([a-z]{2}(?:-[A-Za-z]+)?)\.vtt$/i);
-    const lang = langMatch ? langMatch[1] : 'zh';
-    const vtt = await fs.readFile(path.join(tmpDir, vttFile), 'utf8');
-    const text = parseVtt(vtt);
+    // Step 2: 沒字幕 → 下載音檔走 Whisper（如有 GROQ_API_KEY）
+    if (process.env.GROQ_API_KEY) {
+      console.log('[transcript] no subs, falling back to Whisper:', videoId);
+      const audioPath = await downloadAudio(videoId, tmpDir);
+      if (audioPath) {
+        const whisperText = await transcribeWithGroq(audioPath);
+        if (whisperText && whisperText.length > 50) {
+          const result: TranscriptResult = { videoId, text: whisperText, lang: 'zh-whisper', cached: false };
+          await fs.writeFile(cachePath, JSON.stringify(result));
+          return result;
+        }
+      }
+    }
 
-    const result: TranscriptResult = { videoId, text, lang, cached: false };
-    await fs.writeFile(cachePath, JSON.stringify(result));
-    return result;
+    // 都失敗
+    const empty: TranscriptResult = { videoId, text: '', lang: '', cached: false };
+    await fs.writeFile(cachePath, JSON.stringify(empty));
+    return empty;
   } finally {
-    // 清 tmp
     fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 }

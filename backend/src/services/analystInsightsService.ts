@@ -22,11 +22,25 @@ const CACHE_FILE = path.join(CACHE_DIR, 'analyst_insights.json');
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6h
 
 const QUERIES = [
+  // 通用
   '台股 目標價',
   '台股 盤後 分析',
   '個股分析 目標價',
-  'AI 半導體 台股',
   '大盤 走勢 分析',
+  // 產業 / 題材
+  'AI 半導體 台股',
+  'AI 伺服器 台股',
+  'CPO 散熱 ABF',
+  '記憶體 DRAM 台股',
+  '載板 PCB 台股',
+  // 機構 / 風向
+  '外資 法人 籌碼',
+  '法說會 EPS',
+  '台積電 走勢',
+  // 中文財經頻道熱門關鍵字
+  '股市 解盤 分析師',
+  '盤前 預測 台股',
+  '台股 投資 觀點',
 ];
 
 interface VideoDigest {
@@ -138,7 +152,8 @@ async function fetchAllTrendingVideos(days = 7): Promise<YoutubeVideo[]> {
   const filtered = Array.from(all.values()).filter((v) => !excluded.test(v.title));
   // 排序：weight 由大到小
   filtered.sort((a, b) => computeWeight(b.viewCount || 0, b.publishedAt) - computeWeight(a.viewCount || 0, a.publishedAt));
-  return filtered.slice(0, 30);
+  // 母體擴大到 50（top 20 跑 AI、其餘 30 列 metadata）
+  return filtered.slice(0, 50);
 }
 
 async function digestSingleVideo(video: YoutubeVideo): Promise<VideoDigest> {
@@ -333,9 +348,9 @@ export async function getAnalystInsights(force = false): Promise<AggregatedInsig
   _runningPromise = (async () => {
     try {
       const videos = await fetchAllTrendingVideos(7);
-      // top 10 跑 AI（其餘只列 metadata）
-      const topForAI = videos.slice(0, 10);
-      const restMeta = videos.slice(10);
+      // top 20 跑 AI（其餘只列 metadata）
+      const topForAI = videos.slice(0, 20);
+      const restMeta = videos.slice(20);
       const digestsTop = await Promise.all(topForAI.map((v) => digestSingleVideo(v)));
       const restDigests: VideoDigest[] = restMeta.map((v) => ({
         videoId: v.videoId,
