@@ -15,6 +15,9 @@ import {
 } from '../services/finmindService';
 import { getUSStockSummary, fmpHistoricalPrice } from '../services/fmpService';
 import { getAnalystTarget } from '../services/yahooFinanceService';
+import { searchGoogleNews } from '../services/googleNewsService';
+import { searchCnyesNews } from '../services/cnyesNewsService';
+import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 import {
   computeMomentum,
   computePairAnalysis,
@@ -607,6 +610,95 @@ router.post('/target-gap', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] target-gap error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/news?ticker=2330&topic=target-price
+// 個股新聞 — 透過 Google News RSS（中文 / 台灣地區優先）
+// topic：'target-price' 補上「目標價」/ 'general' 一般新聞
+const TW_NAME_LOOKUP = new Map(TW_STOCK_FUTURES.map((s) => [s.id, s.name]));
+
+router.get('/news', async (req: Request, res: Response) => {
+  try {
+    const ticker = String(req.query.ticker || '').trim();
+    const topic = String(req.query.topic || 'target-price');
+    const limit = Math.min(30, Math.max(5, Number(req.query.limit) || 15));
+    if (!ticker) return res.status(400).json({ error: 'ticker 為必填' });
+
+    const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
+    const isTW = /^\d{4,6}$/.test(cleanTicker);
+
+    // 組查詢字串
+    let query: string;
+    let lang: string;
+    let country: string;
+    if (isTW) {
+      const name = TW_NAME_LOOKUP.get(cleanTicker);
+      const subject = name ? `${name} ${cleanTicker}` : cleanTicker;
+      query = topic === 'target-price' ? `${subject} 目標價` : subject;
+      lang = 'zh-TW';
+      country = 'TW';
+    } else {
+      const sym = cleanTicker.toUpperCase();
+      query = topic === 'target-price' ? `${sym} stock target price analyst` : `${sym} stock`;
+      lang = 'en-US';
+      country = 'US';
+    }
+
+    // 平行打兩個來源（TW 才打鉅亨；US 只 Google）
+    const sources = isTW
+      ? [searchGoogleNews(query, { lang, country, limit }), searchCnyesNews(query, limit * 3)]
+      : [searchGoogleNews(query, { lang, country, limit })];
+
+    const settled = await Promise.allSettled(sources);
+    const rawItems = settled.flatMap((r, i) => {
+      if (r.status !== 'fulfilled') return [];
+      const items = r.value;
+      // Cnyes 是 keyword OR-match，需手動過濾必須含公司名 / ticker
+      if (i === 1 && isTW) {
+        const name = TW_NAME_LOOKUP.get(cleanTicker);
+        return items.filter(
+          (it) =>
+            (name && it.title.includes(name)) ||
+            it.title.includes(cleanTicker) ||
+            it.title.includes(`${cleanTicker}-TW`)
+        );
+      }
+      return items;
+    });
+    const allItems = rawItems.filter((it) => it.title);
+
+    // dedup by normalized title — 留 CJK，移除空格 / 標點 / 全形空格
+    const norm = (t: string) =>
+      t.replace(/[\s\u3000]/g, '').replace(/[，。！？：；、""''「」（）()\[\]【】《》<>—\-…·,.\!\?:;"'\[\]]/g, '').slice(0, 30);
+    const seen = new Set<string>();
+    const unique: typeof allItems = [];
+    for (const it of allItems) {
+      const k = norm(it.title);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      unique.push(it);
+    }
+    // 依日期由新到舊
+    unique.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
+    const final = unique.slice(0, limit);
+
+    res.json({
+      success: true,
+      ticker: cleanTicker,
+      query,
+      count: final.length,
+      sources: settled.map((r, i) => ({
+        name: i === 0 ? 'google_news' : 'cnyes',
+        ok: r.status === 'fulfilled',
+        count: r.status === 'fulfilled' ? r.value.length : 0,
+      })),
+      items: final,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] news error:', message);
     res.status(500).json({ error: message });
   }
 });

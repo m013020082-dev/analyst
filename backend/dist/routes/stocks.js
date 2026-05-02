@@ -6,6 +6,9 @@ const technicalIndicatorService_1 = require("../services/technicalIndicatorServi
 const finmindService_1 = require("../services/finmindService");
 const fmpService_1 = require("../services/fmpService");
 const yahooFinanceService_1 = require("../services/yahooFinanceService");
+const googleNewsService_1 = require("../services/googleNewsService");
+const cnyesNewsService_1 = require("../services/cnyesNewsService");
+const twStockFutures_1 = require("../data/twStockFutures");
 const strategyService_1 = require("../services/strategyService");
 const macroService_1 = require("../services/macroService");
 const eventService_1 = require("../services/eventService");
@@ -560,6 +563,88 @@ router.post('/target-gap', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] target-gap error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/news?ticker=2330&topic=target-price
+// 個股新聞 — 透過 Google News RSS（中文 / 台灣地區優先）
+// topic：'target-price' 補上「目標價」/ 'general' 一般新聞
+const TW_NAME_LOOKUP = new Map(twStockFutures_1.TW_STOCK_FUTURES.map((s) => [s.id, s.name]));
+router.get('/news', async (req, res) => {
+    try {
+        const ticker = String(req.query.ticker || '').trim();
+        const topic = String(req.query.topic || 'target-price');
+        const limit = Math.min(30, Math.max(5, Number(req.query.limit) || 15));
+        if (!ticker)
+            return res.status(400).json({ error: 'ticker 為必填' });
+        const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
+        const isTW = /^\d{4,6}$/.test(cleanTicker);
+        // 組查詢字串
+        let query;
+        let lang;
+        let country;
+        if (isTW) {
+            const name = TW_NAME_LOOKUP.get(cleanTicker);
+            const subject = name ? `${name} ${cleanTicker}` : cleanTicker;
+            query = topic === 'target-price' ? `${subject} 目標價` : subject;
+            lang = 'zh-TW';
+            country = 'TW';
+        }
+        else {
+            const sym = cleanTicker.toUpperCase();
+            query = topic === 'target-price' ? `${sym} stock target price analyst` : `${sym} stock`;
+            lang = 'en-US';
+            country = 'US';
+        }
+        // 平行打兩個來源（TW 才打鉅亨；US 只 Google）
+        const sources = isTW
+            ? [(0, googleNewsService_1.searchGoogleNews)(query, { lang, country, limit }), (0, cnyesNewsService_1.searchCnyesNews)(query, limit * 3)]
+            : [(0, googleNewsService_1.searchGoogleNews)(query, { lang, country, limit })];
+        const settled = await Promise.allSettled(sources);
+        const rawItems = settled.flatMap((r, i) => {
+            if (r.status !== 'fulfilled')
+                return [];
+            const items = r.value;
+            // Cnyes 是 keyword OR-match，需手動過濾必須含公司名 / ticker
+            if (i === 1 && isTW) {
+                const name = TW_NAME_LOOKUP.get(cleanTicker);
+                return items.filter((it) => (name && it.title.includes(name)) ||
+                    it.title.includes(cleanTicker) ||
+                    it.title.includes(`${cleanTicker}-TW`));
+            }
+            return items;
+        });
+        const allItems = rawItems.filter((it) => it.title);
+        // dedup by normalized title — 留 CJK，移除空格 / 標點 / 全形空格
+        const norm = (t) => t.replace(/[\s\u3000]/g, '').replace(/[，。！？：；、""''「」（）()\[\]【】《》<>—\-…·,.\!\?:;"'\[\]]/g, '').slice(0, 30);
+        const seen = new Set();
+        const unique = [];
+        for (const it of allItems) {
+            const k = norm(it.title);
+            if (seen.has(k))
+                continue;
+            seen.add(k);
+            unique.push(it);
+        }
+        // 依日期由新到舊
+        unique.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
+        const final = unique.slice(0, limit);
+        res.json({
+            success: true,
+            ticker: cleanTicker,
+            query,
+            count: final.length,
+            sources: settled.map((r, i) => ({
+                name: i === 0 ? 'google_news' : 'cnyes',
+                ok: r.status === 'fulfilled',
+                count: r.status === 'fulfilled' ? r.value.length : 0,
+            })),
+            items: final,
+        });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] news error:', message);
         res.status(500).json({ error: message });
     }
 });
