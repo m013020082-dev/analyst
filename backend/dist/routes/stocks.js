@@ -9,6 +9,7 @@ const yahooFinanceService_1 = require("../services/yahooFinanceService");
 const googleNewsService_1 = require("../services/googleNewsService");
 const cnyesNewsService_1 = require("../services/cnyesNewsService");
 const youtubeService_1 = require("../services/youtubeService");
+const youtubeTranscriptService_1 = require("../services/youtubeTranscriptService");
 const twStockFutures_1 = require("../data/twStockFutures");
 const strategyService_1 = require("../services/strategyService");
 const macroService_1 = require("../services/macroService");
@@ -845,6 +846,24 @@ router.get('/youtube', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] youtube error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/youtube/transcript?videoId=XXX
+// 抓 YouTube 字幕（透過 yt-dlp）+ 落檔 cache
+router.get('/youtube/transcript', async (req, res) => {
+    try {
+        const videoId = String(req.query.videoId || '').trim();
+        if (!videoId)
+            return res.status(400).json({ error: 'videoId 為必填' });
+        const r = await (0, youtubeTranscriptService_1.getTranscript)(videoId);
+        if (!r)
+            return res.status(400).json({ error: 'videoId 格式無效' });
+        res.json({ success: true, ...r });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] transcript error:', message);
         res.status(500).json({ error: message });
     }
 });

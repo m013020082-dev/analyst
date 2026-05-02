@@ -19,6 +19,7 @@ import { getAnalystTarget } from '../services/yahooFinanceService';
 import { searchGoogleNews } from '../services/googleNewsService';
 import { searchCnyesNews } from '../services/cnyesNewsService';
 import { searchYoutube } from '../services/youtubeService';
+import { getTranscript } from '../services/youtubeTranscriptService';
 import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 import {
   computeMomentum,
@@ -928,6 +929,22 @@ router.get('/youtube', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] youtube error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/youtube/transcript?videoId=XXX
+// 抓 YouTube 字幕（透過 yt-dlp）+ 落檔 cache
+router.get('/youtube/transcript', async (req: Request, res: Response) => {
+  try {
+    const videoId = String(req.query.videoId || '').trim();
+    if (!videoId) return res.status(400).json({ error: 'videoId 為必填' });
+    const r = await getTranscript(videoId);
+    if (!r) return res.status(400).json({ error: 'videoId 格式無效' });
+    res.json({ success: true, ...r });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] transcript error:', message);
     res.status(500).json({ error: message });
   }
 });
