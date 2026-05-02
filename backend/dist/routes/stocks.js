@@ -11,6 +11,7 @@ const cnyesNewsService_1 = require("../services/cnyesNewsService");
 const youtubeService_1 = require("../services/youtubeService");
 const youtubeTranscriptService_1 = require("../services/youtubeTranscriptService");
 const analystInsightsService_1 = require("../services/analystInsightsService");
+const pttSentimentService_1 = require("../services/pttSentimentService");
 const twStockFutures_1 = require("../data/twStockFutures");
 const strategyService_1 = require("../services/strategyService");
 const macroService_1 = require("../services/macroService");
@@ -861,6 +862,20 @@ router.get('/analyst-insights', async (req, res) => {
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         console.error('[stocks] insights error:', message);
+        res.status(500).json({ error: message });
+    }
+});
+// GET /api/stocks/ptt-sentiment?pages=3&refresh=0
+router.get('/ptt-sentiment', async (req, res) => {
+    try {
+        const pages = Math.min(10, Math.max(1, Number(req.query.pages) || 3));
+        const force = req.query.refresh === '1' || req.query.refresh === 'true';
+        const data = await (0, pttSentimentService_1.fetchPttSentiment)(pages, force);
+        res.json({ success: true, ...data });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('[stocks] ptt error:', message);
         res.status(500).json({ error: message });
     }
 });

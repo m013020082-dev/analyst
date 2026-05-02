@@ -21,6 +21,7 @@ import { searchCnyesNews } from '../services/cnyesNewsService';
 import { searchYoutube } from '../services/youtubeService';
 import { getTranscript } from '../services/youtubeTranscriptService';
 import { getAnalystInsights, getCachedInsights } from '../services/analystInsightsService';
+import { fetchPttSentiment } from '../services/pttSentimentService';
 import { TW_STOCK_FUTURES } from '../data/twStockFutures';
 import {
   computeMomentum,
@@ -944,6 +945,20 @@ router.get('/analyst-insights', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[stocks] insights error:', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// GET /api/stocks/ptt-sentiment?pages=3&refresh=0
+router.get('/ptt-sentiment', async (req: Request, res: Response) => {
+  try {
+    const pages = Math.min(10, Math.max(1, Number(req.query.pages) || 3));
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const data = await fetchPttSentiment(pages, force);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[stocks] ptt error:', message);
     res.status(500).json({ error: message });
   }
 });

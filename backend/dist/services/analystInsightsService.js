@@ -54,6 +54,7 @@ const fs = __importStar(require("fs/promises"));
 const path = __importStar(require("path"));
 const youtubeService_1 = require("./youtubeService");
 const youtubeTranscriptService_1 = require("./youtubeTranscriptService");
+const pttSentimentService_1 = require("./pttSentimentService");
 const sdk_1 = __importDefault(require("@anthropic-ai/sdk"));
 const CACHE_DIR = path.join(process.cwd(), 'cache');
 const CACHE_FILE = path.join(CACHE_DIR, 'analyst_insights.json');
@@ -329,8 +330,11 @@ async function getAnalystInsights(force = false) {
         return _runningPromise;
     _runningPromise = (async () => {
         try {
-            const videos = await fetchAllTrendingVideos(7);
-            // top 20 跑 AI（其餘只列 metadata）
+            // 平行：YouTube 抓影片 + PTT 抓輿情
+            const [videos, pttSnap] = await Promise.all([
+                fetchAllTrendingVideos(7),
+                (0, pttSentimentService_1.fetchPttSentiment)(3, false).catch(() => null),
+            ]);
             const topForAI = videos.slice(0, 20);
             const restMeta = videos.slice(20);
             const digestsTop = await Promise.all(topForAI.map((v) => digestSingleVideo(v)));
@@ -345,6 +349,50 @@ async function getAnalystInsights(force = false) {
             }));
             const allDigests = [...digestsTop, ...restDigests];
             const aggregated = aggregateDigests(allDigests);
+            // Merge PTT sentiment per ticker
+            if (pttSnap) {
+                const pttMap = new Map(pttSnap.hotTickers.map((t) => [t.ticker, t]));
+                for (const p of aggregated.top_picks) {
+                    const ptt = pttMap.get(p.ticker);
+                    if (ptt) {
+                        p.ptt_mentions = ptt.mentions;
+                        p.ptt_push_sum = ptt.pushSum;
+                    }
+                    else {
+                        p.ptt_mentions = 0;
+                        p.ptt_push_sum = 0;
+                    }
+                }
+                // PTT 還討論到但不在 youtube top_picks 的，補進去
+                const existingTickers = new Set(aggregated.top_picks.map((p) => p.ticker));
+                for (const t of pttSnap.hotTickers.slice(0, 10)) {
+                    if (!existingTickers.has(t.ticker) && t.mentions >= 2) {
+                        aggregated.top_picks.push({
+                            ticker: t.ticker,
+                            name: '',
+                            weighted_mentions: 0,
+                            raw_mentions: 0,
+                            target_prices: [],
+                            target_consensus: null,
+                            stance_buy: 0,
+                            stance_sell: 0,
+                            one_liner: `PTT 提及 ${t.mentions} 次，推 ${t.pushSum} 票`,
+                            ptt_mentions: t.mentions,
+                            ptt_push_sum: t.pushSum,
+                        });
+                    }
+                }
+                // 重排（YouTube 優先 + PTT 加分）
+                aggregated.top_picks.sort((a, b) => {
+                    const aScore = a.weighted_mentions + (a.ptt_mentions || 0) * 0.5;
+                    const bScore = b.weighted_mentions + (b.ptt_mentions || 0) * 0.5;
+                    return bScore - aScore;
+                });
+                aggregated.ptt_meta = {
+                    article_count: pttSnap.articleCount,
+                    generated_at: pttSnap.generatedAt,
+                };
+            }
             await saveCache(aggregated);
             return aggregated;
         }
