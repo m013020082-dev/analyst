@@ -557,6 +557,7 @@ router.post('/target-gap', async (req: Request, res: Response) => {
 
     interface TargetGapRow {
       ticker: string;
+      name: string | null;
       symbol: string | null;
       market: 'tw' | 'us';
       current_price: number | null;
@@ -576,6 +577,7 @@ router.post('/target-gap', async (req: Request, res: Response) => {
           const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
           const ret: TargetGapRow = {
             ticker: cleanTicker,
+            name: isTW ? TW_NAME_LOOKUP.get(cleanTicker) || null : null,
             symbol: null,
             market: isTW ? 'tw' : 'us',
             current_price: null,

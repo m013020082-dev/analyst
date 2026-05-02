@@ -1060,6 +1060,7 @@ export async function fetchUniverseTickers(key: string): Promise<string[]> {
 // ─── 目標價缺口（Yahoo Finance 分析師共識）+ AI 新聞摘要 ───
 export interface TargetGapRow {
   ticker: string;
+  name: string | null;
   symbol: string | null;
   market: 'tw' | 'us';
   current_price: number | null;

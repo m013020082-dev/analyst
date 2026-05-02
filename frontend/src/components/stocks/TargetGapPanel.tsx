@@ -216,6 +216,7 @@ export function TargetGapPanel() {
               <thead className="bg-gray-800 text-gray-400">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Ticker</th>
+                  <th className="px-3 py-2 text-left font-medium">名稱</th>
                   <th className="px-3 py-2 text-right font-medium">現價</th>
                   <th className="px-3 py-2 text-right font-medium" title="共識（mean）目標價">共識</th>
                   <th className="px-3 py-2 text-right font-medium">最低 / 最高</th>
@@ -243,6 +244,7 @@ export function TargetGapPanel() {
                             <span className="text-[9px] text-gray-500 ml-1">櫃</span>
                           )}
                         </td>
+                        <td className="px-3 py-2 text-gray-200">{r.name || '—'}</td>
                         <td className="px-3 py-2 text-right font-mono">{fmt(r.current_price, 2)}</td>
                         <td className="px-3 py-2 text-right font-mono text-amber-300">{fmt(r.target_mean, 2)}</td>
                         <td className="px-3 py-2 text-right font-mono text-[10px] text-gray-400">
@@ -264,7 +266,7 @@ export function TargetGapPanel() {
                       </tr>
                       {isOpen && (
                         <tr className="bg-gray-950 border-t border-cyan-900/50">
-                          <td colSpan={6} className="p-4">
+                          <td colSpan={7} className="p-4">
                             {sum?.loading && (
                               <div className="flex items-center gap-2 text-cyan-400 text-xs">
                                 <Loader2 className="w-3 h-3 animate-spin" />

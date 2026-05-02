@@ -527,6 +527,7 @@ router.post('/target-gap', async (req, res) => {
             const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
             const ret = {
                 ticker: cleanTicker,
+                name: isTW ? TW_NAME_LOOKUP.get(cleanTicker) || null : null,
                 symbol: null,
                 market: isTW ? 'tw' : 'us',
                 current_price: null,
