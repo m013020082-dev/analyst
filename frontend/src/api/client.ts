@@ -1073,6 +1073,10 @@ export interface ComprehensiveRow {
   composite: number;
   verdict: 'strong_buy' | 'buy' | 'neutral' | 'sell' | 'strong_sell' | 'no_data';
   reasons: string[];
+  ptt_mentions?: number;
+  ptt_push_sum?: number;
+  analyst_weighted?: number;
+  analyst_target_consensus?: number | null;
 }
 
 export async function fetchComprehensive(tickers: string[]): Promise<{

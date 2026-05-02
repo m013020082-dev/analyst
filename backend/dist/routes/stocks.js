@@ -676,8 +676,8 @@ router.post('/comprehensive', async (req, res) => {
             return res.status(400).json({ error: '一次最多 300 檔' });
         }
         const cleaned = tickers.map((t) => String(t || '').trim()).filter(Boolean);
-        // 平行：discover（動能 + 爆發力 + 月營收 + RSI）+ target-gap（Yahoo 共識）
-        const [discoverRows, targetData] = await Promise.all([
+        // 平行：discover（動能 + 爆發力 + 月營收 + RSI）+ target-gap（Yahoo 共識）+ 輿情快取
+        const [discoverRows, targetData, pttSnap, analystSnap] = await Promise.all([
             (0, strategyService_1.discoverPotentialStocks)({
                 tickers: cleaned,
                 mode: 'dual',
@@ -687,7 +687,12 @@ router.post('/comprehensive', async (req, res) => {
                 min_price_6m: -1000,
             }),
             Promise.all(cleaned.map((t) => (0, yahooFinanceService_1.getAnalystTarget)(t).catch(() => null))),
+            // 輿情：只用 cache，不主動觸發抓取（避免 comprehensive 變慢）
+            (0, pttSentimentService_1.fetchPttSentiment)(3, false).catch(() => null),
+            (0, analystInsightsService_1.getCachedInsights)().catch(() => null),
         ]);
+        const pttMap = new Map((pttSnap?.hotTickers || []).map((t) => [t.ticker, t]));
+        const analystMap = new Map((analystSnap?.top_picks || []).map((p) => [p.ticker, p]));
         const targetMap = new Map();
         for (let i = 0; i < cleaned.length; i++) {
             const data = targetData[i];
@@ -784,6 +789,12 @@ router.post('/comprehensive', async (req, res) => {
                 verdict = 'sell';
             else
                 verdict = 'strong_sell';
+            const ptt = pttMap.get(d.ticker);
+            const analystP = analystMap.get(d.ticker);
+            if (ptt && ptt.mentions > 0)
+                reasons.push(`PTT 提及 ${ptt.mentions} 次（推噓 ${ptt.pushSum >= 0 ? '+' : ''}${ptt.pushSum}）`);
+            if (analystP && analystP.weighted_mentions > 0)
+                reasons.push(`YouTube 分析師討論 ${analystP.raw_mentions} 次（加權 ${analystP.weighted_mentions.toFixed(1)}）`);
             return {
                 ticker: d.ticker,
                 name: d.name || null,
@@ -806,6 +817,10 @@ router.post('/comprehensive', async (req, res) => {
                 composite: Number(composite.toFixed(1)),
                 verdict,
                 reasons,
+                ptt_mentions: ptt?.mentions || 0,
+                ptt_push_sum: ptt?.pushSum || 0,
+                analyst_weighted: analystP?.weighted_mentions || 0,
+                analyst_target_consensus: analystP?.target_consensus ?? null,
             };
         });
         rows.sort((a, b) => b.composite - a.composite);
