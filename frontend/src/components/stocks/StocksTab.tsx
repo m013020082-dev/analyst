@@ -22,6 +22,7 @@ import { TargetGapPanel } from './TargetGapPanel';
 import { AnalystInsightsPanel } from './AnalystInsightsPanel';
 import { PttSentimentPanel } from './PttSentimentPanel';
 import { ThreadsSentimentPanel } from './ThreadsSentimentPanel';
+import { SystemHealthBadge } from './SystemHealthBadge';
 import { StocksOnboarding, isOnboarded } from './StocksOnboarding';
 import { StocksDashboard } from './StocksDashboard';
 
@@ -304,6 +305,7 @@ export function StocksTab() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 ml-auto flex-shrink-0 flex-wrap">
+            <SystemHealthBadge />
             <button
               onClick={() => setShowShortcuts(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border bg-gray-800 text-gray-400 border-gray-700 hover:text-indigo-300 hover:border-indigo-800 hover:bg-indigo-900/20 transition-colors whitespace-nowrap"

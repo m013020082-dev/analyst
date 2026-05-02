@@ -1204,6 +1204,18 @@ export async function fetchPttSentiment(pages = 5, refresh = false): Promise<Ptt
   return r.data;
 }
 
+export interface SystemHealth {
+  status: 'healthy' | 'degraded' | 'unhealthy';
+  healthy: number;
+  total: number;
+  checks: { name: string; ok: boolean; ms: number; note?: string }[];
+  generatedAt: string;
+}
+export async function fetchSystemHealth(): Promise<SystemHealth> {
+  const r = await api.get<{ success: boolean } & SystemHealth>('/stocks/system-health', { timeout: 60000 });
+  return r.data;
+}
+
 export async function fetchUniverseTickers(key: string): Promise<string[]> {
   const r = await api.get<{ success: boolean; tickers: string[] }>(
     `/stocks/universe-tickers?key=${encodeURIComponent(key)}`
