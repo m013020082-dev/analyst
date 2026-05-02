@@ -509,49 +509,45 @@ router.post('/target-gap', async (req, res) => {
             return res.status(400).json({ error: '一次最多 100 檔（避免 quota 爆掉）' });
         }
         const cleaned = tickers.map((t) => String(t || '').trim()).filter(Boolean);
-        const concurrency = 5;
-        const results = [];
-        for (let i = 0; i < cleaned.length; i += concurrency) {
-            const batch = cleaned.slice(i, i + concurrency);
-            const batchResults = await Promise.all(batch.map(async (ticker) => {
-                const isTW = /^\d{4,6}$/.test(ticker.replace(/\.tw$/i, '').replace(/\.two$/i, ''));
-                const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
-                const ret = {
-                    ticker: cleanTicker,
-                    symbol: null,
-                    market: isTW ? 'tw' : 'us',
-                    current_price: null,
-                    target_low: null,
-                    target_mean: null,
-                    target_high: null,
-                    target_median: null,
-                    analyst_count: null,
-                    gap_pct: null,
-                    has_data: false,
-                };
-                try {
-                    const data = await (0, yahooFinanceService_1.getAnalystTarget)(ticker);
-                    if (!data)
-                        return ret;
-                    ret.symbol = data.symbol;
-                    ret.current_price = data.current_price;
-                    ret.target_low = data.target_low;
-                    ret.target_mean = data.target_mean;
-                    ret.target_high = data.target_high;
-                    ret.target_median = data.target_median;
-                    ret.analyst_count = data.analyst_count;
-                    if (data.current_price && data.target_mean) {
-                        ret.gap_pct = ((data.target_mean - data.current_price) / data.current_price) * 100;
-                        ret.has_data = true;
-                    }
+        // Yahoo Finance 容忍高並行；100 檔走一次 Promise.all
+        const allResults = await Promise.all(cleaned.map(async (ticker) => {
+            const isTW = /^\d{4,6}$/.test(ticker.replace(/\.tw$/i, '').replace(/\.two$/i, ''));
+            const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
+            const ret = {
+                ticker: cleanTicker,
+                symbol: null,
+                market: isTW ? 'tw' : 'us',
+                current_price: null,
+                target_low: null,
+                target_mean: null,
+                target_high: null,
+                target_median: null,
+                analyst_count: null,
+                gap_pct: null,
+                has_data: false,
+            };
+            try {
+                const data = await (0, yahooFinanceService_1.getAnalystTarget)(ticker);
+                if (!data)
                     return ret;
+                ret.symbol = data.symbol;
+                ret.current_price = data.current_price;
+                ret.target_low = data.target_low;
+                ret.target_mean = data.target_mean;
+                ret.target_high = data.target_high;
+                ret.target_median = data.target_median;
+                ret.analyst_count = data.analyst_count;
+                if (data.current_price && data.target_mean) {
+                    ret.gap_pct = ((data.target_mean - data.current_price) / data.current_price) * 100;
+                    ret.has_data = true;
                 }
-                catch {
-                    return ret;
-                }
-            }));
-            results.push(...batchResults);
-        }
+                return ret;
+            }
+            catch {
+                return ret;
+            }
+        }));
+        const results = allResults;
         // 依 gap_pct 由大到小（缺口大 = 目標價遠高於現價，分析師看好）
         results.sort((a, b) => (b.gap_pct ?? -9999) - (a.gap_pct ?? -9999));
         res.json({

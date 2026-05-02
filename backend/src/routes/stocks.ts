@@ -556,12 +556,9 @@ router.post('/target-gap', async (req: Request, res: Response) => {
       has_data: boolean;
     }
 
-    const concurrency = 5;
-    const results: TargetGapRow[] = [];
-    for (let i = 0; i < cleaned.length; i += concurrency) {
-      const batch = cleaned.slice(i, i + concurrency);
-      const batchResults = await Promise.all(
-        batch.map(async (ticker): Promise<TargetGapRow> => {
+    // Yahoo Finance 容忍高並行；100 檔走一次 Promise.all
+    const allResults = await Promise.all(
+      cleaned.map(async (ticker): Promise<TargetGapRow> => {
           const isTW = /^\d{4,6}$/.test(ticker.replace(/\.tw$/i, '').replace(/\.two$/i, ''));
           const cleanTicker = ticker.replace(/\.tw$/i, '').replace(/\.two$/i, '').replace(/\.us$/i, '');
           const ret: TargetGapRow = {
@@ -596,9 +593,8 @@ router.post('/target-gap', async (req: Request, res: Response) => {
             return ret;
           }
         })
-      );
-      results.push(...batchResults);
-    }
+    );
+    const results = allResults;
 
     // 依 gap_pct 由大到小（缺口大 = 目標價遠高於現價，分析師看好）
     results.sort((a, b) => (b.gap_pct ?? -9999) - (a.gap_pct ?? -9999));
