@@ -1153,6 +1153,28 @@ export async function fetchCachedAnalystInsights(): Promise<{ has_cache: boolean
   return { has_cache: r.data.has_cache, data: r.data.data };
 }
 
+// ─── PTT 股票板輿情 ───
+export interface PttArticle {
+  title: string;
+  link: string;
+  pushCount: number;
+  date: string;
+  author: string;
+}
+export interface PttSentiment {
+  generatedAt: string;
+  articleCount: number;
+  hotTickers: { ticker: string; mentions: number; pushSum: number; titles: string[] }[];
+  articles: PttArticle[];
+}
+export async function fetchPttSentiment(pages = 5, refresh = false): Promise<PttSentiment> {
+  const r = await api.get<{ success: boolean } & PttSentiment>(
+    `/stocks/ptt-sentiment?pages=${pages}${refresh ? '&refresh=1' : ''}`,
+    { timeout: 60000 }
+  );
+  return r.data;
+}
+
 export async function fetchUniverseTickers(key: string): Promise<string[]> {
   const r = await api.get<{ success: boolean; tickers: string[] }>(
     `/stocks/universe-tickers?key=${encodeURIComponent(key)}`
