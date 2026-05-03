@@ -679,7 +679,7 @@ export function TargetGapPanel() {
           </div>
 
           <div className="px-4 py-2 border-t border-gray-800 text-[10px] text-gray-500">
-            <span>綜分權重：分析師缺口 35% + 爆發力 20% + 月營收 20% + 價格動能 15% + RSI 10%</span>
+            <span>綜分權重：分析師缺口 35% + 爆發力 20% + 月營收 20% + 價格動能 15% + RSI 8% + PTT 推噓 5% + 📺 YT 4% + Threads 3%</span>
             <span className="ml-3 text-gray-600">所有訊號合一，不是建議，是給你看的「現在多空力道平衡」</span>
           </div>
         </div>

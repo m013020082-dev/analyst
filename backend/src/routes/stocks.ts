@@ -932,7 +932,7 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
         weightTotal += 0.15;
       }
 
-      // 5. RSI 健康度 (10%)
+      // 5. RSI 健康度 (8%)
       if (d.rsi_14 !== null) {
         let rsiSignal = 0;
         if (d.rsi_14 < 30) {
@@ -944,8 +944,32 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
         } else if (d.rsi_14 >= 40 && d.rsi_14 <= 60) {
           rsiSignal = 20;
         }
-        score += rsiSignal * 0.1;
-        weightTotal += 0.1;
+        score += rsiSignal * 0.08;
+        weightTotal += 0.08;
+      }
+
+      // 6. 輿情訊號（PTT 推噓 5% + Threads 熱度 3% + YouTube 分析師熱度 4%）
+      const ptt = pttMap.get(d.ticker);
+      const threads = threadsMap.get(d.ticker);
+      const analystP = analystMap.get(d.ticker);
+
+      // PTT 推噓淨值（爆 100 / 大噓 -100）→ clip 到 [-80, 100]
+      if (ptt && ptt.mentions > 0) {
+        const sig = Math.max(-80, Math.min(100, ptt.pushSum));
+        score += sig * 0.05;
+        weightTotal += 0.05;
+      }
+      // Threads 提及次數 → log scale，5 次 ≈ 50 分
+      if (threads && threads.mentions > 0) {
+        const sig = Math.min(60, Math.log2(threads.mentions + 1) * 25);
+        score += sig * 0.03;
+        weightTotal += 0.03;
+      }
+      // YouTube 分析師加權討論度 → 強多訊號（被討論本身就是看好或追蹤）
+      if (analystP && analystP.weighted_mentions > 0) {
+        const sig = Math.min(60, analystP.weighted_mentions * 5);
+        score += sig * 0.04;
+        weightTotal += 0.04;
       }
 
       const composite = weightTotal > 0 ? score / weightTotal * 1.0 : 0;
@@ -958,9 +982,6 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
       else if (composite > -30) verdict = 'sell';
       else verdict = 'strong_sell';
 
-      const ptt = pttMap.get(d.ticker);
-      const analystP = analystMap.get(d.ticker);
-      const threads = threadsMap.get(d.ticker);
       if (ptt && ptt.mentions > 0) reasons.push(`PTT 提及 ${ptt.mentions} 次（推噓 ${ptt.pushSum >= 0 ? '+' : ''}${ptt.pushSum}）`);
       if (analystP && analystP.weighted_mentions > 0) reasons.push(`YouTube 分析師討論 ${analystP.raw_mentions} 次（加權 ${analystP.weighted_mentions.toFixed(1)}）`);
       if (threads && threads.mentions > 0) reasons.push(`Threads 提及 ${threads.mentions} 次`);
