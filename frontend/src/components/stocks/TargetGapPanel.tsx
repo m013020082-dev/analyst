@@ -205,12 +205,21 @@ export function TargetGapPanel() {
             {r.composite >= 0 ? '+' : ''}{r.composite.toFixed(1)}
           </td>
           <td className="px-2 py-2 text-right font-mono">{fmt(r.current_price, 2)}</td>
-          <td className="px-2 py-2 text-right font-mono text-amber-300">{fmt(r.target_mean, 2)}</td>
-          <td className={clsx('px-2 py-2 text-right font-mono', colorPct(r.gap_pct))}>
+          <td className={clsx('px-2 py-2 text-right font-mono',
+            r.target_estimated ? 'text-blue-400 italic' : 'text-amber-300'
+          )} title={r.target_estimated ? '無分析師覆蓋，依爆發力或 YouTube 共識自行推估' : ''}>
+            {fmt(r.target_mean, 2)}
+            {r.target_estimated && <span className="text-[9px] text-blue-500 ml-0.5">預</span>}
+          </td>
+          <td className={clsx('px-2 py-2 text-right font-mono',
+            r.gap_estimated ? 'text-blue-400 italic' : colorPct(r.gap_pct)
+          )} title={r.gap_estimated ? '依推估目標價計算（不是真分析師共識）' : ''}>
             {fmtPct(r.gap_pct)}
-            {r.analyst_count !== null && (
+            {r.gap_estimated ? (
+              <span className="text-[9px] text-blue-500 ml-0.5">預</span>
+            ) : r.analyst_count !== null ? (
               <span className="text-[9px] text-gray-500 ml-0.5">/{r.analyst_count}</span>
-            )}
+            ) : null}
           </td>
           <td className={clsx('px-2 py-2 text-right font-mono', colorPct(r.forecast_pct))}>
             {fmtPct(r.forecast_pct)}

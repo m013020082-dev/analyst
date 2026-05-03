@@ -1078,6 +1078,8 @@ export interface ComprehensiveRow {
   threads_mentions?: number;
   analyst_weighted?: number;
   analyst_target_consensus?: number | null;
+  target_estimated?: boolean;
+  gap_estimated?: boolean;
 }
 
 export async function fetchComprehensive(tickers: string[]): Promise<{

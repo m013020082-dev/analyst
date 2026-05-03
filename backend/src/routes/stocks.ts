@@ -875,26 +875,58 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
       threads_mentions?: number;
       analyst_weighted?: number;     // YouTube 分析師加權討論度
       analyst_target_consensus?: number | null;
+      // 沒有 Yahoo 共識時用「現價 × (1 + 爆發力)」自己推估
+      target_estimated?: boolean;
+      gap_estimated?: boolean;
     }
 
     const rows: ComprehensiveRow[] = discoverRows.map((d) => {
       const t = targetMap.get(d.ticker) || null;
-      const gap = t?.current_price && t?.target_mean
+      let target_mean_final: number | null = t?.target_mean ?? null;
+      let gap_final: number | null = t?.current_price && t?.target_mean
         ? ((t.target_mean - t.current_price) / t.current_price) * 100
         : null;
+      let target_estimated = false;
+      let gap_estimated = false;
+
+      // 沒 Yahoo 共識時，依優先序退而求其次：
+      // 1) analyst-insights 從 YouTube 抽出的目標價共識
+      // 2) 現價 × (1 + 爆發力%)
+      const cur = d.latest_close ?? t?.current_price ?? null;
+      if (target_mean_final === null) {
+        const analystP_pre = analystMap.get(d.ticker);
+        const ytTarget = analystP_pre?.target_consensus;
+        if (typeof ytTarget === 'number' && ytTarget > 0) {
+          target_mean_final = ytTarget;
+          target_estimated = true;
+          if (cur && cur > 0) {
+            gap_final = ((ytTarget - cur) / cur) * 100;
+            gap_estimated = true;
+          }
+        } else if (cur && cur > 0 && d.forecast?.expected_pct !== undefined) {
+          target_mean_final = Number((cur * (1 + d.forecast.expected_pct / 100)).toFixed(2));
+          target_estimated = true;
+          gap_final = d.forecast.expected_pct;
+          gap_estimated = true;
+        }
+      }
+      const gap = gap_final;
 
       // ── 綜合評分（-100 ~ +100）──
       const reasons: string[] = [];
       let score = 0;
       let weightTotal = 0;
 
-      // 1. 分析師缺口 (35% — 最重要)
+      // 1. 分析師缺口 (35% — 最重要；估值預估時降為 10%)
       if (gap !== null) {
         const clipped = Math.max(-50, Math.min(50, gap));
-        score += clipped * 2 * 0.35;  // 拉到 -100~+100 量級
-        weightTotal += 0.35;
-        if (gap > 30) reasons.push(`分析師目標價高於現價 ${gap.toFixed(0)}%`);
-        else if (gap < -20) reasons.push(`分析師目標價低於現價 ${Math.abs(gap).toFixed(0)}%（警示）`);
+        const w = gap_estimated ? 0.10 : 0.35;
+        score += clipped * 2 * w;
+        weightTotal += w;
+        if (!gap_estimated) {
+          if (gap > 30) reasons.push(`分析師目標價高於現價 ${gap.toFixed(0)}%`);
+          else if (gap < -20) reasons.push(`分析師目標價低於現價 ${Math.abs(gap).toFixed(0)}%（警示）`);
+        }
       }
 
       // 2. 爆發力 (20%)
@@ -1000,11 +1032,13 @@ router.post('/comprehensive', async (req: Request, res: Response) => {
         momentum_score: d.composite_score,
         forecast_pct: d.forecast?.expected_pct ?? null,
         forecast_confidence: d.forecast?.confidence ?? null,
-        target_mean: t?.target_mean ?? null,
+        target_mean: target_mean_final,
         target_low: t?.target_low ?? null,
         target_high: t?.target_high ?? null,
         analyst_count: t?.analyst_count ?? null,
-        gap_pct: gap,
+        gap_pct: gap_final,
+        target_estimated,
+        gap_estimated,
         composite: Number(composite.toFixed(1)),
         verdict,
         reasons,
